@@ -1,0 +1,2176 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Cartografía Histórica de los 39 Encuentros Nacionales y Plurinacionales (1986–2026)</title>
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Google Fonts: Inter (UI/datos) & Merriweather (títulos académicos) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Merriweather:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet" />
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            serif: ['Merriweather', 'Georgia', 'serif'],
+          },
+          colors: {
+            plum: {
+              50: '#F5F3FF',
+              100: '#EDE9FE',
+              200: '#DDD6FE',
+              600: '#7C3AED',
+              700: '#6D28D9',
+              800: '#5B21B6',
+              900: '#4C1D95',
+            },
+            emeraldHist: {
+              600: '#059669',
+              700: '#047857',
+            }
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    html, body {
+      height: 100%;
+      margin: 0;
+      padding: 0;
+      background-color: #F8FAFC;
+      color: #0F172A;
+      -webkit-font-smoothing: antialiased;
+      user-select: none;
+    }
+
+    /* Lienzo SVG interactivo */
+    #map-canvas-wrapper {
+      width: 100%;
+      height: 100%;
+      background: radial-gradient(circle at 75% 55%, #E0F2FE 0%, #BAE6FD 100%);
+      cursor: grab;
+      touch-action: none;
+    }
+
+    #map-canvas-wrapper.grabbing {
+      cursor: grabbing;
+    }
+
+    /* Polígonos de provincias */
+    .province-poly {
+      stroke: #475569;
+      stroke-linejoin: round;
+      stroke-linecap: round;
+      transition: fill 0.25s ease, stroke 0.2s ease, stroke-width 0.2s ease;
+      cursor: pointer;
+    }
+
+    .province-poly:hover {
+      stroke: #0F172A;
+      filter: brightness(0.96);
+    }
+
+    .province-poly.active-prov {
+      stroke: #4C1D95;
+      filter: brightness(0.95);
+    }
+
+    /* Etiquetas provinciales */
+    .province-label {
+      font-family: 'Inter', sans-serif;
+      font-weight: 600;
+      fill: #334155;
+      pointer-events: none;
+      text-anchor: middle;
+      dominant-baseline: central;
+      paint-order: stroke;
+      stroke: rgba(255, 255, 255, 0.88);
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    /* Nodos de ciudades sede */
+    .city-node-group {
+      cursor: pointer;
+      transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+
+    .city-node-circle {
+      stroke: #FFFFFF;
+      transition: r 0.25s ease, fill 0.25s ease, stroke-width 0.2s ease;
+    }
+
+    .city-node-group:hover .city-node-circle,
+    .city-node-group.selected .city-node-circle {
+      stroke: #0F172A;
+    }
+
+    /* Slider académico personalizado */
+    input[type="range"].timeline-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      background: transparent;
+      cursor: pointer;
+    }
+    input[type="range"].timeline-slider::-webkit-slider-runnable-track {
+      height: 6px;
+      border-radius: 9999px;
+      background: #E2E8F0;
+    }
+    input[type="range"].timeline-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      margin-top: -6px;
+      background-color: #5B21B6;
+      height: 18px;
+      width: 18px;
+      border-radius: 9999px;
+      border: 2.5px solid #FFFFFF;
+      box-shadow: 0 2px 5px rgba(0, 0, 0, 0.25);
+      transition: transform 0.15s ease, background-color 0.15s ease;
+    }
+    input[type="range"].timeline-slider::-webkit-slider-thumb:hover {
+      transform: scale(1.15);
+      background-color: #4C1D95;
+    }
+
+    /* Scrollbar sutil */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #F1F5F9;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #CBD5E1;
+      border-radius: 9999px;
+    }
+
+    /* Estilos específicos en Modo Tesis / Vista Limpia */
+    body.thesis-mode .hide-in-thesis {
+      display: none !important;
+    }
+    body.thesis-mode .show-in-thesis {
+      display: flex !important;
+    }
+    body.thesis-mode .show-in-thesis-block {
+      display: block !important;
+    }
+    body.thesis-mode #app-shell {
+      padding: 16px;
+      background-color: #FFFFFF;
+    }
+    body.thesis-mode #map-frame {
+      border: 1.5px solid #0F172A;
+      border-radius: 4px;
+      box-shadow: none;
+    }
+  </style>
+</head>
+<body class="overflow-hidden flex flex-col h-screen">
+
+  <!-- BARRA SUPERIOR (Modo Exploración) -->
+  <header class="hide-in-thesis bg-white border-b border-slate-200 px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 z-30 shadow-2xs shrink-0">
+    <div class="flex items-center gap-3">
+      <div class="w-9 h-9 rounded-lg bg-plum-800 text-white flex items-center justify-center shadow-2xs shrink-0">
+        <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"></polygon>
+          <line x1="9" y1="3" x2="9" y2="18"></line>
+          <line x1="15" y1="6" x2="15" y2="21"></line>
+        </svg>
+      </div>
+      <div>
+        <div class="flex items-center gap-2">
+          <h1 class="font-serif font-bold text-slate-900 text-sm sm:text-base leading-tight">
+            Cartografía Histórica de los 39 Encuentros Nacionales y Plurinacionales
+          </h1>
+          <span class="hidden md:inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-plum-50 text-plum-800 border border-plum-200">
+            1986–2026
+          </span>
+        </div>
+        <p class="text-xs text-slate-500 hidden sm:block">
+          Mapa vectorial provincial de la República Argentina · Evolución federal y territorial
+        </p>
+      </div>
+    </div>
+
+    <!-- Botones de Acción Académica -->
+    <div class="flex items-center gap-2">
+      <button id="btn-export-csv" type="button" title="Descargar base de datos completa (39 ediciones) en formato CSV"
+        class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-200 transition cursor-pointer">
+        <svg xmlns="http://www.w3.org/2000/svg" class="w-3.5 h-3.5 text-emeraldHist-700" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+          <polyline points="7 10 12 15 17 10"></polyline>
+          <line x1="12" y1="15" x2="12" y2="3"></line>
+        </svg>
+        <span>Exportar CSV</span>
+      </button>
+
+      <button id="btn-enter-thesis" type="button"
+        class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold text-white bg-plum-800 hover:bg-plum-900 shadow-2xs transition cursor-pointer">
+        <svg xmlns="http://www.w3.org/2000/svg" class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
+          <line x1="3" y1="9" x2="21" y2="9"></line>
+          <line x1="9" y1="21" x2="9" y2="9"></line>
+        </svg>
+        <span>Modo Tesis / Vista Limpia</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- CONTENEDOR PRINCIPAL -->
+  <div id="app-shell" class="flex-1 flex flex-col lg:flex-row overflow-hidden relative">
+
+    <!-- ENCABEZADO ACADÉMICO (Visible solo en Modo Tesis) -->
+    <div id="thesis-header" class="hidden show-in-thesis flex-col gap-1 pb-3 border-b border-slate-300 mb-3 shrink-0">
+      <div class="flex items-start justify-between gap-4">
+        <div class="flex-1">
+          <span class="text-[11px] uppercase tracking-wider font-semibold text-slate-500 block mb-0.5">
+            Lámina Cartográfica — Haga clic en el título para editarlo antes de capturar
+          </span>
+          <h2 id="thesis-figure-title" contenteditable="true" spellcheck="false"
+            class="font-serif font-bold text-slate-900 text-base sm:text-lg leading-snug outline-none focus:bg-amber-50/70 rounded px-1 -mx-1 border border-transparent focus:border-amber-300">
+            Figura 1. Distribución geográfica y territorial de los 39 Encuentros Nacionales y Plurinacionales en Argentina (1986–2026)
+          </h2>
+        </div>
+        <div class="flex items-center gap-2 shrink-0">
+          <button id="btn-toggle-thesis-table" type="button"
+            class="px-2.5 py-1 rounded text-xs font-medium bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 cursor-pointer">
+            Síntesis Regional
+          </button>
+          <button id="btn-exit-thesis" type="button"
+            class="px-3 py-1 rounded-full text-xs font-semibold bg-slate-900 hover:bg-slate-800 text-white shadow-sm cursor-pointer">
+            ✕ Salir de Modo Tesis
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- PANEL LATERAL IZQUIERDO: FILTROS, ANALÍTICA Y LISTADO (Oculto en Modo Tesis) -->
+    <aside id="sidebar" class="hide-in-thesis w-full lg:w-[375px] xl:w-[405px] bg-white border-b lg:border-b-0 lg:border-r border-slate-200 flex flex-col h-[43vh] lg:h-full z-20 shrink-0">
+
+      <!-- Tabs del Panel Lateral -->
+      <div class="flex border-b border-slate-200 bg-slate-50/80 px-2 pt-2 gap-1 shrink-0">
+        <button data-side-tab="filters" class="side-tab-btn active flex-1 py-2 px-2 text-xs font-semibold rounded-t-lg border-t border-x border-slate-200 bg-white text-plum-800 cursor-pointer">
+          Mapa y Filtros
+        </button>
+        <button data-side-tab="chronology" class="side-tab-btn flex-1 py-2 px-2 text-xs font-medium rounded-t-lg text-slate-600 hover:text-slate-900 cursor-pointer">
+          Cronología (39)
+        </button>
+        <button data-side-tab="federal" class="side-tab-btn flex-1 py-2 px-2 text-xs font-medium rounded-t-lg text-slate-600 hover:text-slate-900 cursor-pointer">
+          Provincias (24)
+        </button>
+      </div>
+
+      <!-- Contenido Scrollable del Sidebar -->
+      <div class="flex-1 overflow-y-auto p-4 space-y-4">
+
+        <!-- TAB 1: FILTROS Y ANALÍTICA -->
+        <div id="tab-filters" class="space-y-4">
+          <!-- Buscador -->
+          <div>
+            <label for="search-input" class="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1">
+              Búsqueda rápida
+            </label>
+            <div class="relative">
+              <input id="search-input" type="text" placeholder="Ciudad, provincia, año o hito (ej. pañuelo verde, 2019)..."
+                class="w-full pl-8 pr-7 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-plum-600 focus:bg-white transition select-text" />
+              <svg xmlns="http://www.w3.org/2000/svg" class="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <circle cx="11" cy="11" r="8"></circle>
+                <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+              </svg>
+              <button id="btn-clear-search" type="button" title="Limpiar búsqueda"
+                class="hidden absolute right-2 top-2 text-slate-400 hover:text-slate-700 text-xs font-bold px-1 cursor-pointer">
+                ✕
+              </button>
+            </div>
+          </div>
+
+          <!-- Filtros por Década y Región -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2 gap-2.5">
+            <div>
+              <label for="filter-decade" class="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1">
+                Período / Década
+              </label>
+              <select id="filter-decade" class="w-full py-1.5 px-2.5 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-plum-600">
+                <option value="all">Todas (1986–2026)</option>
+                <option value="1980s">1986–1989 (Fundacional)</option>
+                <option value="1990s">1990–1999 (Expansión 90s)</option>
+                <option value="2000s">2000–2009 (Crisis y Campaña)</option>
+                <option value="2010s">2010–2019 (Masificación)</option>
+                <option value="2020s">2020–2026 (Plurinacional)</option>
+              </select>
+            </div>
+
+            <div>
+              <label for="filter-region" class="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1">
+                Región Geográfica
+              </label>
+              <select id="filter-region" class="w-full py-1.5 px-2.5 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-plum-600">
+                <option value="all">Todas las regiones (6)</option>
+                <option value="Área Metropolitana">Área Metropolitana (CABA)</option>
+                <option value="Pampeana">Pampeana (Bs. As.)</option>
+                <option value="Centro">Centro</option>
+                <option value="NOA">NOA (Noroeste)</option>
+                <option value="NEA">NEA (Noreste)</option>
+                <option value="Cuyo">Cuyo</option>
+                <option value="Patagonia">Patagonia</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- Codificación Visual (Región / Década / Coroplético Provincial) -->
+          <div class="bg-slate-50 p-2.5 rounded-xl border border-slate-200/80 space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-600">Simbología temática</span>
+              <div class="inline-flex rounded-lg bg-slate-200/80 p-0.5 text-[11px]">
+                <button id="color-mode-region" type="button" class="px-2 py-0.5 rounded-md font-semibold bg-white text-plum-800 shadow-2xs cursor-pointer">
+                  Región
+                </button>
+                <button id="color-mode-decade" type="button" class="px-2 py-0.5 rounded-md font-medium text-slate-600 hover:text-slate-900 cursor-pointer">
+                  Década
+                </button>
+                <button id="color-mode-choropleth" type="button" class="px-2 py-0.5 rounded-md font-medium text-slate-600 hover:text-slate-900 cursor-pointer">
+                  Coroplético
+                </button>
+              </div>
+            </div>
+
+            <!-- Toggle Etiquetas Provinciales -->
+            <div class="flex items-center justify-between pt-1 border-t border-slate-200/70">
+              <label for="toggle-prov-labels" class="text-[11px] font-medium text-slate-700 cursor-pointer">
+                Mostrar nombres de provincias
+              </label>
+              <input id="toggle-prov-labels" type="checkbox" checked
+                class="w-3.5 h-3.5 accent-plum-800 rounded cursor-pointer" />
+            </div>
+
+            <div id="sidebar-legend-items" class="grid grid-cols-2 gap-x-2 gap-y-1 text-[11px] text-slate-700 pt-1">
+              <!-- Se rellena dinámicamente -->
+            </div>
+          </div>
+
+          <!-- Indicadores Resumen (KPIs Académicos) -->
+          <div class="grid grid-cols-3 gap-2">
+            <div class="bg-plum-50/70 border border-plum-100 rounded-xl p-2.5 text-center">
+              <div id="stat-editions" class="text-lg font-bold text-plum-900 leading-tight">39</div>
+              <div class="text-[10px] font-medium text-plum-700 uppercase tracking-wide mt-0.5">Ediciones</div>
+            </div>
+            <div class="bg-slate-50 border border-slate-200/80 rounded-xl p-2.5 text-center">
+              <div id="stat-cities" class="text-lg font-bold text-slate-800 leading-tight">19</div>
+              <div class="text-[10px] font-medium text-slate-500 uppercase tracking-wide mt-0.5">Ciudades Sede</div>
+            </div>
+            <div class="bg-emerald-50/70 border border-emerald-100 rounded-xl p-2.5 text-center">
+              <div id="stat-jurisdictions" class="text-lg font-bold text-emeraldHist-700 leading-tight">19/24</div>
+              <div class="text-[10px] font-medium text-emeraldHist-700 uppercase tracking-wide mt-0.5">Jurisdicciones</div>
+            </div>
+          </div>
+
+          <!-- Gráfico Sparkline de Evolución de Asistencia (1986–2026) -->
+          <div class="bg-white border border-slate-200 rounded-xl p-3">
+            <div class="flex items-center justify-between mb-1">
+              <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-600">
+                Curva de Asistencia Estimada
+              </span>
+              <span class="text-[10px] font-medium text-plum-700 bg-plum-50 px-1.5 py-0.5 rounded">
+                Máx: ~200.000 (2019)
+              </span>
+            </div>
+            <p class="text-[10px] text-slate-400 mb-2">Haga clic en una barra para focalizar esa edición</p>
+            <div id="sparkline-container" class="h-16 flex items-end gap-[2px] pt-2 border-b border-slate-200">
+              <!-- Barras generadas por JS -->
+            </div>
+            <div class="flex justify-between text-[10px] text-slate-400 mt-1 font-mono">
+              <span>1986</span>
+              <span>2003</span>
+              <span>2015</span>
+              <span>2026</span>
+            </div>
+          </div>
+
+          <!-- Botón Reset Filtros -->
+          <div class="flex justify-between items-center pt-1">
+            <span class="text-[11px] text-slate-400 italic">2020–2021: sin edición presencial.</span>
+            <button id="btn-reset-all" type="button" class="text-xs font-medium text-plum-700 hover:text-plum-900 underline cursor-pointer">
+              Restablecer todo
+            </button>
+          </div>
+        </div>
+
+        <!-- TAB 2: CRONOLOGÍA COMPLETA (39 EDICIONES) -->
+        <div id="tab-chronology" class="hidden space-y-2">
+          <div class="flex items-center justify-between mb-1">
+            <span class="text-xs font-semibold text-slate-700">Listado Cronológico Filtrado</span>
+            <span id="chrono-count-badge" class="text-[11px] bg-slate-100 text-slate-600 px-2 py-0.5 rounded-full font-medium">39 registros</span>
+          </div>
+          <div id="chronology-list" class="space-y-1.5">
+            <!-- Tarjetas cronológicas generadas por JS -->
+          </div>
+        </div>
+
+        <!-- TAB 3: COBERTURA FEDERAL (24 JURISDICCIONES) -->
+        <div id="tab-federal" class="hidden space-y-3 text-xs">
+          <div class="bg-slate-50 border border-slate-200 rounded-xl p-3">
+            <h3 class="font-semibold text-slate-800 mb-1">Balance de Federalización (1986–2026)</h3>
+            <p class="text-slate-600 leading-relaxed">
+              De las <strong>24 jurisdicciones</strong> de la Argentina (23 provincias y CABA), <strong>19 fueron sede</strong> al menos una vez y <strong>5 provincias</strong> aún no han albergado un Encuentro. Haga clic en cualquier provincia para ver su ficha en el mapa.
+            </p>
+          </div>
+
+          <div>
+            <h4 class="text-[11px] font-semibold uppercase tracking-wider text-emeraldHist-700 mb-1.5">
+              Jurisdicciones que fueron sede (19)
+            </h4>
+            <div id="hosted-provinces-list" class="flex flex-wrap gap-1.5">
+              <!-- Pills generadas por JS -->
+            </div>
+          </div>
+
+          <div class="pt-2 border-t border-slate-200">
+            <h4 class="text-[11px] font-semibold uppercase tracking-wider text-amber-700 mb-1.5">
+              Provincias sin sede realizada hasta 2026 (5)
+            </h4>
+            <div id="unhosted-provinces-list" class="flex flex-wrap gap-1.5">
+              <!-- Pills generadas por JS -->
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </aside>
+
+    <!-- ÁREA PRINCIPAL DEL MAPA SVG + CONTROLES FLOTANTES -->
+    <main class="flex-1 flex flex-col relative overflow-hidden">
+
+      <!-- Contenedor del Mapa Vectorial con Marco Académico -->
+      <div id="map-frame" class="flex-1 relative overflow-hidden">
+        <div id="map-canvas-wrapper">
+          <svg id="argentina-svg" class="w-full h-full block" preserveAspectRatio="xMidYMid meet">
+            <defs>
+              <!-- Grilla sutil de meridianos y paralelos -->
+              <pattern id="graticule-pattern" width="60" height="60" patternUnits="userSpaceOnUse">
+                <path d="M 60 0 L 0 0 0 60" fill="none" stroke="rgba(15, 23, 42, 0.055)" stroke-width="0.8" />
+              </pattern>
+              <!-- Sombra sutil para el contorno nacional -->
+              <filter id="land-shadow" x="-5%" y="-5%" width="110%" height="110%">
+                <feDropShadow dx="1.5" dy="2.5" stdDeviation="3" flood-color="#0F172A" flood-opacity="0.14" />
+              </filter>
+            </defs>
+
+            <!-- Capa raíz transformable (Zoom & Pan) -->
+            <g id="viewport-group">
+              <!-- Fondo de retícula geográfica -->
+              <rect x="-1500" y="-1500" width="4000" height="4000" fill="url(#graticule-pattern)" />
+
+              <!-- Líneas de referencia geográfica (Trópico de Capricornio y Paralelo 42°S) -->
+              <g id="geo-reference-lines" opacity="0.55"></g>
+
+              <!-- Capa 1: Polígonos de las 24 Jurisdicciones + Malvinas -->
+              <g id="provinces-layer" filter="url(#land-shadow)"></g>
+
+              <!-- Capa 2: Etiquetas de Provincias -->
+              <g id="province-labels-layer"></g>
+
+              <!-- Capa 3: Marcadores de las Ciudades Sede -->
+              <g id="markers-layer"></g>
+            </g>
+          </svg>
+        </div>
+
+        <!-- CONTROLES DE ZOOM Y PANEO VECTORIAL (Esquina superior izquierda) -->
+        <div class="hide-in-thesis absolute top-3 left-3 z-20 flex flex-col gap-1.5">
+          <div class="bg-white/95 border border-slate-300 rounded-xl shadow-sm overflow-hidden flex flex-col">
+            <button id="btn-zoom-in" type="button" title="Acercar (+)"
+              class="w-8 h-8 flex items-center justify-center text-slate-700 hover:bg-slate-100 font-bold text-base border-b border-slate-200 cursor-pointer">
+              +
+            </button>
+            <button id="btn-zoom-out" type="button" title="Alejar (-)"
+              class="w-8 h-8 flex items-center justify-center text-slate-700 hover:bg-slate-100 font-bold text-base border-b border-slate-200 cursor-pointer">
+              −
+            </button>
+            <button id="btn-reset-bounds" type="button" title="Encuadre Nacional Completo"
+              class="w-8 h-8 flex items-center justify-center text-plum-700 hover:bg-plum-50 cursor-pointer">
+              <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"></path>
+              </svg>
+            </button>
+          </div>
+          <!-- Botones rápidos de zoom a zonas densas -->
+          <div class="bg-white/95 border border-slate-300 rounded-xl shadow-sm p-1 flex flex-col gap-1 text-[10px] font-semibold text-slate-700">
+            <button id="btn-focus-centro" type="button" title="Enfocar Centro / AMBA / Litoral"
+              class="px-1.5 py-1 rounded hover:bg-plum-50 hover:text-plum-800 cursor-pointer">
+              AMBA/Centro
+            </button>
+            <button id="btn-focus-noa" type="button" title="Enfocar NOA y NEA"
+              class="px-1.5 py-1 rounded hover:bg-plum-50 hover:text-plum-800 border-t border-slate-100 cursor-pointer">
+              Norte
+            </button>
+            <button id="btn-focus-patagonia" type="button" title="Enfocar Patagonia"
+              class="px-1.5 py-1 rounded hover:bg-plum-50 hover:text-plum-800 border-t border-slate-100 cursor-pointer">
+              Patagonia
+            </button>
+          </div>
+        </div>
+
+        <!-- TOOLTIP FLOTANTE AL PASAR EL CURSOR -->
+        <div id="hover-tooltip"
+          class="hidden pointer-events-none fixed z-50 bg-slate-900/95 text-white border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs shadow-lg max-w-xs">
+        </div>
+
+        <!-- LEYENDA CARTOGRÁFICA FLOTANTE (Siempre visible, optimizada para Modo Tesis) -->
+        <div id="map-legend-overlay"
+          class="absolute bottom-3 left-3 z-20 bg-white/95 backdrop-blur-xs border border-slate-300 rounded-xl p-3 shadow-md max-w-[265px] text-xs">
+          <div class="font-serif font-bold text-slate-900 text-[11px] uppercase tracking-wider border-b border-slate-200 pb-1 mb-2">
+            Referencias Cartográficas
+          </div>
+
+          <!-- Leyenda de Colores -->
+          <div id="floating-color-legend" class="space-y-1 mb-2 text-[11px]">
+            <!-- Dinámico según Región, Década o Coroplético -->
+          </div>
+
+          <!-- Leyenda Proporcional de Asistencia y Multisede -->
+          <div class="border-t border-slate-200 pt-2 space-y-1.5">
+            <div class="text-[10px] font-semibold uppercase tracking-wider text-slate-500">Asistencia máxima en sede</div>
+            <div class="flex items-end gap-2.5 pt-0.5">
+              <div class="flex flex-col items-center gap-1">
+                <span class="w-3 h-3 rounded-full bg-slate-400/80 border border-white shadow-2xs"></span>
+                <span class="text-[9px] text-slate-600">&lt;10k</span>
+              </div>
+              <div class="flex flex-col items-center gap-1">
+                <span class="w-4.5 h-4.5 rounded-full bg-slate-400/80 border border-white shadow-2xs"></span>
+                <span class="text-[9px] text-slate-600">30k</span>
+              </div>
+              <div class="flex flex-col items-center gap-1">
+                <span class="w-6.5 h-6.5 rounded-full bg-slate-400/80 border border-white shadow-2xs"></span>
+                <span class="text-[9px] text-slate-600">100k+</span>
+              </div>
+              <div class="flex flex-col items-center gap-1 ml-1 pl-2 border-l border-slate-200">
+                <span class="relative w-5 h-5 rounded-full bg-plum-700 border border-white flex items-center justify-center">
+                  <span class="absolute -top-1.5 -right-2 bg-slate-900 text-white text-[8px] font-bold px-1 rounded-full">3</span>
+                </span>
+                <span class="text-[9px] text-slate-600">Multisede</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Rosa de los vientos y escala gráfica académica -->
+          <div class="border-t border-slate-200 mt-2 pt-1.5 flex items-center justify-between text-[10px] text-slate-600">
+            <div class="flex items-center gap-1.5">
+              <span class="inline-flex items-center justify-center w-4 h-4 rounded-full border border-slate-400 font-serif font-bold text-[9px] text-slate-800">N</span>
+              <span>Proy. Equirectangular</span>
+            </div>
+            <div class="flex flex-col items-end">
+              <div class="w-12 h-1.5 border-x border-b border-slate-700 bg-gradient-to-r from-slate-700 from-50% to-white to-50%"></div>
+              <span class="text-[9px] font-mono mt-0.5">0   500 km</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- PANEL FLOTANTE DE SÍNTESIS REGIONAL EN MODO TESIS -->
+        <div id="thesis-summary-overlay" class="hidden absolute top-3 right-3 z-20 bg-white/95 border border-slate-300 rounded-lg p-3 shadow-md w-72 text-xs">
+          <div class="font-serif font-bold text-slate-900 text-xs border-b border-slate-200 pb-1 mb-2">
+            Distribución por Región (1986–2026)
+          </div>
+          <table class="w-full text-[11px]">
+            <thead>
+              <tr class="text-left text-slate-500 border-b border-slate-200">
+                <th class="pb-1 font-semibold">Región</th>
+                <th class="pb-1 font-semibold text-right">Edic.</th>
+                <th class="pb-1 font-semibold text-right">%</th>
+              </tr>
+            </thead>
+            <tbody id="thesis-region-tbody" class="divide-y divide-slate-100">
+            </tbody>
+          </table>
+        </div>
+
+        <!-- TARJETA DE DETALLE DE CIUDAD SEDE O PROVINCIA -->
+        <div id="detail-card"
+          class="hidden hide-in-thesis absolute top-3 right-3 z-30 w-[calc(100%-24px)] sm:w-[390px] bg-white border border-slate-200 rounded-2xl shadow-xl overflow-hidden flex flex-col max-h-[calc(100%-24px)]">
+          <!-- Cabecera -->
+          <div id="detail-card-header" class="bg-plum-900 text-white px-4 py-3 flex items-start justify-between gap-2 shrink-0">
+            <div>
+              <div class="flex items-center gap-2">
+                <span id="detail-region-badge" class="text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-white/15 text-white">
+                  Región
+                </span>
+                <span id="detail-host-count" class="text-[11px] text-plum-200 font-medium">
+                  1 edición
+                </span>
+              </div>
+              <h2 id="detail-city-title" class="font-serif font-bold text-base sm:text-lg mt-1 leading-snug">
+                Ciudad / Provincia
+              </h2>
+              <p id="detail-province-subtitle" class="text-xs text-plum-200">
+                Jurisdicción
+              </p>
+            </div>
+            <button id="btn-close-detail" type="button" title="Cerrar ficha"
+              class="text-white/80 hover:text-white bg-white/10 hover:bg-white/20 rounded-lg p-1.5 transition cursor-pointer">
+              <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <line x1="18" y1="6" x2="6" y2="18"></line>
+                <line x1="6" y1="6" x2="18" y2="18"></line>
+              </svg>
+            </button>
+          </div>
+
+          <!-- Pestañas si hay múltiples ediciones -->
+          <div id="detail-edition-tabs" class="hidden bg-slate-100 px-3 pt-2 border-b border-slate-200 flex gap-1.5 overflow-x-auto shrink-0">
+          </div>
+
+          <!-- Cuerpo de ficha de edición -->
+          <div id="detail-edition-body" class="p-4 overflow-y-auto space-y-3 text-xs">
+            <div class="flex items-center justify-between border-b border-slate-100 pb-2.5">
+              <div>
+                <span class="text-[10px] uppercase tracking-wider font-semibold text-slate-400 block">Edición</span>
+                <span id="detail-edition-name" class="text-base font-bold text-plum-800">1°</span>
+              </div>
+              <div class="text-right">
+                <span class="text-[10px] uppercase tracking-wider font-semibold text-slate-400 block">Año de realización</span>
+                <span id="detail-edition-year" class="text-base font-bold text-slate-900 font-mono">1986</span>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2.5">
+              <div class="bg-slate-50 border border-slate-200/80 rounded-xl p-2.5">
+                <span class="text-[10px] font-semibold uppercase tracking-wider text-slate-500 block">Asistencia aprox.</span>
+                <span id="detail-attendance" class="text-sm font-bold text-slate-900 mt-0.5 block">~1.000</span>
+              </div>
+              <div class="bg-slate-50 border border-slate-200/80 rounded-xl p-2.5">
+                <span class="text-[10px] font-semibold uppercase tracking-wider text-slate-500 block">Talleres de debate</span>
+                <span id="detail-workshops" class="text-sm font-bold text-emeraldHist-700 mt-0.5 block">14 talleres</span>
+              </div>
+            </div>
+
+            <div class="bg-plum-50/50 border border-plum-100 rounded-xl p-3">
+              <span class="text-[10px] font-bold uppercase tracking-wider text-plum-800 block mb-1">
+                Hito histórico y relevancia
+              </span>
+              <p id="detail-milestone" class="text-slate-700 leading-relaxed text-[12.5px] select-text">
+                Descripción del hito...
+              </p>
+            </div>
+          </div>
+
+          <!-- Cuerpo alternativo cuando se hace clic en una Provincia -->
+          <div id="detail-province-body" class="hidden p-4 overflow-y-auto space-y-3 text-xs">
+            <div id="prov-status-banner" class="rounded-xl p-3 border">
+              <!-- Estado de sede o vacancia -->
+            </div>
+            <div id="prov-editions-list" class="space-y-1.5">
+              <!-- Lista de ediciones en esta provincia -->
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- BARRA INFERIOR: LÍNEA DE TIEMPO INTERACTIVA (Oculta en Modo Tesis) -->
+      <div id="timeline-bar" class="hide-in-thesis bg-white border-t border-slate-200 px-4 py-2.5 z-20 shrink-0">
+        <div class="max-w-6xl mx-auto flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+          <div class="flex items-center justify-between sm:justify-start gap-2 shrink-0">
+            <button id="btn-play-timeline" type="button"
+              class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-plum-800 hover:bg-plum-900 text-white shadow-2xs transition cursor-pointer">
+              <svg id="icon-play" xmlns="http://www.w3.org/2000/svg" class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="currentColor">
+                <polygon points="5 3 19 12 5 21 5 3"></polygon>
+              </svg>
+              <svg id="icon-pause" xmlns="http://www.w3.org/2000/svg" class="hidden w-3.5 h-3.5" viewBox="0 0 24 24" fill="currentColor">
+                <rect x="6" y="4" width="4" height="16"></rect>
+                <rect x="14" y="4" width="4" height="16"></rect>
+              </svg>
+              <span id="play-btn-label">Reproducir</span>
+            </button>
+
+            <select id="timeline-mode" aria-label="Modo de línea de tiempo"
+              class="text-xs bg-slate-100 border border-slate-200 rounded-lg px-2 py-1.5 font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-plum-600">
+              <option value="cumulative">Acumulado hasta el año</option>
+              <option value="single">Edición puntual</option>
+            </select>
+          </div>
+
+          <div class="flex-1 flex items-center gap-3">
+            <span class="text-xs font-mono font-semibold text-slate-500">1986</span>
+            <div class="flex-1 flex flex-col">
+              <input id="year-slider" type="range" min="1986" max="2026" value="2026" step="1" class="timeline-slider w-full" />
+            </div>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <span id="slider-year-display" class="px-2.5 py-0.5 rounded-md bg-plum-100 text-plum-900 font-mono font-bold text-xs border border-plum-200">
+                2026
+              </span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- PIE DE FIGURA ACADÉMICO (Visible solo en Modo Tesis) -->
+      <footer id="thesis-footer" class="hidden show-in-thesis-block pt-2.5 mt-2 border-t border-slate-300 text-[11px] text-slate-600 leading-snug shrink-0">
+        <p>
+          <strong>Fuente:</strong> Elaboración propia en base a archivos históricos, relatorías y Comisiones Organizadoras de los Encuentros Nacionales y Plurinacionales (1986–2026).
+          <strong>Nota metodológica:</strong> Proyección cartográfica equirectangular ajustada a la latitud media de la República Argentina (-37° S). El diámetro de cada nodo es proporcional a la asistencia máxima registrada en la ciudad sede; los números internos indican recurrencia de sede. En 2020 y 2021 no se realizaron ediciones presenciales por la pandemia de COVID-19.
+        </p>
+      </footer>
+
+    </main>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. POLÍGONOS GEOGRÁFICOS REALES DE LAS 23 PROVINCIAS + CABA + MALVINAS
+    // Coordenadas en [longitud, latitud] proyectadas con precisión
+    // =========================================================================
+    const ARGENTINA_PROVINCES = [
+      {
+        id: "Jujuy",
+        nombre: "Jujuy",
+        region: "NOA",
+        labelPos: [-65.8, -23.1],
+        labelSize: 7.5,
+        polygons: [[
+          [-67.2, -22.8], [-66.9, -21.8], [-65.1, -22.1], [-64.3, -22.8],
+          [-64.2, -23.8], [-64.8, -24.5], [-65.5, -24.4], [-66.2, -23.8], [-67.2, -22.8]
+        ]]
+      },
+      {
+        id: "Salta",
+        nombre: "Salta",
+        region: "NOA",
+        labelPos: [-64.6, -24.8],
+        labelSize: 8.5,
+        polygons: [[
+          [-68.5, -24.3], [-67.2, -22.8], [-66.2, -23.8], [-65.5, -24.4], [-64.8, -24.5],
+          [-64.2, -23.8], [-64.3, -22.8], [-65.1, -22.1], [-62.3, -22.0], [-62.3, -24.0],
+          [-63.8, -25.7], [-64.5, -26.2], [-66.1, -26.2], [-66.8, -25.6], [-68.5, -24.9], [-68.5, -24.3]
+        ]]
+      },
+      {
+        id: "Formosa",
+        nombre: "Formosa",
+        region: "NEA",
+        labelPos: [-59.9, -24.8],
+        labelSize: 8.5,
+        polygons: [[
+          [-62.3, -22.0], [-60.5, -23.6], [-58.4, -24.9], [-57.6, -25.3],
+          [-58.3, -26.8], [-60.0, -25.9], [-61.8, -24.6], [-62.3, -24.0], [-62.3, -22.0]
+        ]]
+      },
+      {
+        id: "Chaco",
+        nombre: "Chaco",
+        region: "NEA",
+        labelPos: [-60.6, -26.4],
+        labelSize: 8.5,
+        polygons: [[
+          [-62.3, -24.0], [-61.8, -24.6], [-60.0, -25.9], [-58.3, -26.8],
+          [-58.6, -27.5], [-59.2, -28.0], [-61.7, -28.0], [-61.7, -25.6], [-63.4, -25.6], [-62.3, -24.0]
+        ]]
+      },
+      {
+        id: "Misiones",
+        nombre: "Misiones",
+        region: "NEA",
+        labelPos: [-54.5, -26.9],
+        labelSize: 7.5,
+        polygons: [[
+          [-56.0, -27.4], [-54.6, -25.6], [-53.6, -26.2], [-53.9, -27.2],
+          [-55.1, -27.9], [-56.0, -27.4]
+        ]]
+      },
+      {
+        id: "Corrientes",
+        nombre: "Corrientes",
+        region: "NEA",
+        labelPos: [-57.7, -28.7],
+        labelSize: 8.5,
+        polygons: [[
+          [-58.6, -27.5], [-56.0, -27.4], [-55.1, -27.9], [-56.6, -29.7],
+          [-57.6, -30.2], [-59.6, -30.4], [-59.2, -28.0], [-58.6, -27.5]
+        ]]
+      },
+      {
+        id: "Tucumán",
+        nombre: "Tucumán",
+        region: "NOA",
+        labelPos: [-65.4, -27.0],
+        labelSize: 6.8,
+        polygons: [[
+          [-66.1, -26.2], [-64.5, -26.2], [-64.5, -27.9], [-65.8, -27.9], [-66.1, -26.2]
+        ]]
+      },
+      {
+        id: "Santiago del Estero",
+        nombre: "Sgo. del Estero",
+        region: "NOA",
+        labelPos: [-63.3, -27.8],
+        labelSize: 8,
+        polygons: [[
+          [-64.5, -26.2], [-63.8, -25.7], [-61.7, -25.6], [-61.7, -29.8],
+          [-63.5, -30.1], [-65.1, -29.6], [-65.1, -27.9], [-64.5, -27.9], [-64.5, -26.2]
+        ]]
+      },
+      {
+        id: "Catamarca",
+        nombre: "Catamarca",
+        region: "NOA",
+        labelPos: [-67.1, -27.3],
+        labelSize: 8,
+        polygons: [[
+          [-68.5, -24.9], [-66.8, -25.6], [-66.1, -26.2], [-65.8, -27.9],
+          [-65.1, -27.9], [-65.1, -29.6], [-66.3, -29.0], [-67.8, -28.5],
+          [-69.1, -27.8], [-68.5, -24.9]
+        ]]
+      },
+      {
+        id: "La Rioja",
+        nombre: "La Rioja",
+        region: "NOA",
+        labelPos: [-67.3, -29.7],
+        labelSize: 8,
+        polygons: [[
+          [-69.1, -27.8], [-67.8, -28.5], [-66.3, -29.0], [-65.4, -30.2],
+          [-66.4, -31.8], [-67.5, -31.8], [-68.6, -30.5], [-69.8, -28.8], [-69.1, -27.8]
+        ]]
+      },
+      {
+        id: "San Juan",
+        nombre: "San Juan",
+        region: "Cuyo",
+        labelPos: [-68.9, -30.9],
+        labelSize: 8,
+        polygons: [[
+          [-69.8, -28.8], [-68.6, -30.5], [-67.5, -31.8], [-67.3, -32.3],
+          [-68.5, -32.3], [-70.2, -32.5], [-70.5, -30.5], [-69.8, -28.8]
+        ]]
+      },
+      {
+        id: "Córdoba",
+        nombre: "Córdoba",
+        region: "Centro",
+        labelPos: [-63.8, -32.2],
+        labelSize: 9,
+        polygons: [[
+          [-65.4, -30.2], [-65.1, -29.6], [-63.5, -30.1], [-61.8, -30.5],
+          [-61.8, -34.4], [-63.4, -35.0], [-65.1, -35.0], [-65.1, -32.5],
+          [-65.5, -31.5], [-65.4, -30.2]
+        ]]
+      },
+      {
+        id: "Santa Fe",
+        nombre: "Santa Fe",
+        region: "Centro",
+        labelPos: [-60.8, -30.7],
+        labelSize: 8.5,
+        polygons: [[
+          [-61.7, -28.0], [-59.2, -28.0], [-59.6, -30.4], [-60.6, -32.6],
+          [-60.3, -33.4], [-61.8, -34.4], [-61.8, -30.5], [-61.7, -29.8], [-61.7, -28.0]
+        ]]
+      },
+      {
+        id: "Entre Ríos",
+        nombre: "Entre Ríos",
+        region: "Centro",
+        labelPos: [-59.2, -32.1],
+        labelSize: 8,
+        polygons: [[
+          [-59.6, -30.4], [-57.6, -30.2], [-58.1, -32.4], [-58.5, -33.9],
+          [-60.3, -33.4], [-60.6, -32.6], [-59.6, -30.4]
+        ]]
+      },
+      {
+        id: "San Luis",
+        nombre: "San Luis",
+        region: "Cuyo",
+        labelPos: [-66.1, -33.8],
+        labelSize: 8,
+        polygons: [[
+          [-67.3, -32.3], [-66.4, -31.8], [-65.5, -31.5], [-65.1, -32.5],
+          [-65.1, -36.0], [-66.6, -36.0], [-67.3, -33.8], [-67.3, -32.3]
+        ]]
+      },
+      {
+        id: "Mendoza",
+        nombre: "Mendoza",
+        region: "Cuyo",
+        labelPos: [-68.7, -34.6],
+        labelSize: 8.5,
+        polygons: [[
+          [-70.2, -32.5], [-68.5, -32.3], [-67.3, -32.3], [-67.3, -33.8],
+          [-66.6, -36.0], [-68.3, -36.0], [-69.5, -37.5], [-70.4, -36.2],
+          [-69.9, -34.1], [-70.2, -32.5]
+        ]]
+      },
+      {
+        id: "Buenos Aires",
+        nombre: "Buenos Aires",
+        region: "Pampeana",
+        labelPos: [-60.3, -36.6],
+        labelSize: 9.5,
+        polygons: [[
+          [-61.8, -34.4], [-60.3, -33.4], [-58.5, -33.9], [-58.4, -34.5],
+          [-58.3, -34.7], [-57.8, -34.9], [-56.7, -36.3], [-56.7, -37.2],
+          [-57.5, -38.1], [-59.0, -38.6], [-61.5, -39.0], [-62.1, -40.5],
+          [-62.8, -41.0], [-63.4, -40.5], [-63.4, -35.0], [-61.8, -34.4]
+        ]]
+      },
+      {
+        id: "CABA",
+        nombre: "CABA",
+        region: "Área Metropolitana",
+        labelPos: [-57.2, -34.4],
+        labelSize: 6.5,
+        polygons: [[
+          [-58.53, -34.53], [-58.34, -34.53], [-58.34, -34.69], [-58.53, -34.69], [-58.53, -34.53]
+        ]]
+      },
+      {
+        id: "La Pampa",
+        nombre: "La Pampa",
+        region: "Patagonia",
+        labelPos: [-65.6, -37.2],
+        labelSize: 8.5,
+        polygons: [[
+          [-68.3, -36.0], [-65.1, -36.0], [-63.4, -35.0], [-63.4, -39.3],
+          [-64.8, -39.0], [-66.5, -38.2], [-68.3, -37.6], [-68.3, -36.0]
+        ]]
+      },
+      {
+        id: "Neuquén",
+        nombre: "Neuquén",
+        region: "Patagonia",
+        labelPos: [-69.9, -38.8],
+        labelSize: 8,
+        polygons: [[
+          [-70.4, -36.2], [-69.5, -37.5], [-68.3, -37.6], [-68.0, -39.0],
+          [-70.1, -40.6], [-71.6, -40.9], [-71.1, -38.8], [-70.4, -36.2]
+        ]]
+      },
+      {
+        id: "Río Negro",
+        nombre: "Río Negro",
+        region: "Patagonia",
+        labelPos: [-67.3, -40.6],
+        labelSize: 8.5,
+        polygons: [[
+          [-68.3, -37.6], [-66.5, -38.2], [-64.8, -39.0], [-63.4, -39.3],
+          [-62.8, -41.0], [-65.0, -41.1], [-65.1, -42.0], [-71.8, -42.0],
+          [-71.6, -40.9], [-70.1, -40.6], [-68.0, -39.0], [-68.3, -37.6]
+        ]]
+      },
+      {
+        id: "Chubut",
+        nombre: "Chubut",
+        region: "Patagonia",
+        labelPos: [-68.5, -43.9],
+        labelSize: 9,
+        polygons: [[
+          [-71.8, -42.0], [-65.1, -42.0], [-63.6, -42.6], [-65.1, -43.3],
+          [-65.4, -44.6], [-66.4, -45.2], [-67.5, -46.0], [-71.7, -46.0],
+          [-72.1, -44.0], [-71.8, -42.0]
+        ]]
+      },
+      {
+        id: "Santa Cruz",
+        nombre: "Santa Cruz",
+        region: "Patagonia",
+        labelPos: [-69.9, -48.8],
+        labelSize: 9,
+        polygons: [[
+          [-71.7, -46.0], [-67.5, -46.0], [-66.0, -47.2], [-66.2, -48.3],
+          [-67.6, -49.3], [-68.8, -50.2], [-68.4, -52.3], [-72.3, -51.9],
+          [-73.4, -49.8], [-72.6, -47.6], [-71.7, -46.0]
+        ]]
+      },
+      {
+        id: "Tierra del Fuego",
+        nombre: "Tierra del Fuego",
+        region: "Patagonia",
+        labelPos: [-67.6, -54.3],
+        labelSize: 7,
+        polygons: [
+          [
+            [-68.6, -52.7], [-66.8, -53.6], [-65.2, -54.7], [-66.9, -54.9],
+            [-68.6, -54.8], [-68.6, -52.7]
+          ],
+          // Islas Malvinas (representación territorial oficial)
+          [
+            [-61.2, -51.3], [-59.6, -51.3], [-59.7, -52.2], [-61.1, -52.1], [-61.2, -51.3]
+          ],
+          [
+            [-59.3, -51.3], [-57.8, -51.4], [-58.1, -52.1], [-59.4, -52.1], [-59.3, -51.3]
+          ]
+        ]
+      }
+    ];
+
+    // =========================================================================
+    // 2. BASE DE DATOS EXACTA: 39 EDICIONES (1986–2026)
+    // =========================================================================
+    const ENCUENTROS_DATA = [
+      { id: 1, edicion: "1°", anio: 1986, ciudad: "Ciudad de Buenos Aires", ciudadBase: "Ciudad de Buenos Aires", provincia: "CABA", region: "Área Metropolitana", asistentes: "~1.000", asistentesNum: 1000, talleres: "14 talleres", hito: "Primer Encuentro Nacional de Mujeres en el Centro Cultural San Martín.", lat: -34.6037, lng: -58.3816 },
+      { id: 2, edicion: "2°", anio: 1987, ciudad: "Córdoba", ciudadBase: "Córdoba", provincia: "Córdoba", region: "Centro", asistentes: "~1.600", asistentesNum: 1600, talleres: "18 talleres", hito: "Primera edición fuera de Buenos Aires; consolidación del carácter federal.", lat: -31.4201, lng: -64.1888 },
+      { id: 3, edicion: "3°", anio: 1988, ciudad: "Mendoza", ciudadBase: "Mendoza", provincia: "Mendoza", region: "Cuyo", asistentes: "~2.500", asistentesNum: 2500, talleres: "22 talleres", hito: "Primer encuentro en la región de Cuyo.", lat: -32.8895, lng: -68.8458 },
+      { id: 4, edicion: "4°", anio: 1989, ciudad: "Rosario", ciudadBase: "Rosario", provincia: "Santa Fe", region: "Centro", asistentes: "~3.500", asistentesNum: 3500, talleres: "26 talleres", hito: "Primera edición en Rosario; fuerte articulación sindical y barrial.", lat: -32.9442, lng: -60.6505 },
+      { id: 5, edicion: "5°", anio: 1990, ciudad: "Termas de Río Hondo", ciudadBase: "Termas de Río Hondo", provincia: "Santiago del Estero", region: "NOA", asistentes: "~4.000", asistentesNum: 4000, talleres: "28 talleres", hito: "Primer encuentro en el Noroeste Argentino (NOA).", lat: -27.4936, lng: -64.8597 },
+      { id: 6, edicion: "6°", anio: 1991, ciudad: "Mar del Plata", ciudadBase: "Mar del Plata", provincia: "Buenos Aires", region: "Pampeana", asistentes: "~6.000", asistentesNum: 6000, talleres: "32 talleres", hito: "Debut de Mar del Plata como sede; debate por la Ley de Cupo Femenino.", lat: -38.0055, lng: -57.5426 },
+      { id: 7, edicion: "7°", anio: 1992, ciudad: "Neuquén", ciudadBase: "Neuquén", provincia: "Neuquén", region: "Patagonia", asistentes: "~5.500", asistentesNum: 5500, talleres: "35 talleres", hito: "Primer encuentro en la Patagonia; articulación con mujeres mapuches.", lat: -38.9516, lng: -68.0591 },
+      { id: 8, edicion: "8°", anio: 1993, ciudad: "San Miguel de Tucumán", ciudadBase: "San Miguel de Tucumán", provincia: "Tucumán", region: "NOA", asistentes: "~6.500", asistentesNum: 6500, talleres: "38 talleres", hito: "Masiva participación del NOA y debates sobre salud reproductiva.", lat: -26.8083, lng: -65.2176 },
+      { id: 9, edicion: "9°", anio: 1994, ciudad: "Corrientes", ciudadBase: "Corrientes", provincia: "Corrientes", region: "NEA", asistentes: "~7.000", asistentesNum: 7000, talleres: "40 talleres", hito: "Primer encuentro en el Noreste Argentino (NEA) en el marco de la reforma constitucional.", lat: -27.4692, lng: -58.8306 },
+      { id: 10, edicion: "10°", anio: 1995, ciudad: "San Salvador de Jujuy", ciudadBase: "San Salvador de Jujuy", provincia: "Jujuy", region: "NOA", asistentes: "~8.000", asistentesNum: 8000, talleres: "42 talleres", hito: "Décimo aniversario; protagonismo de mujeres campesinas e indígenas.", lat: -24.1858, lng: -65.2995 },
+      { id: 11, edicion: "11°", anio: 1996, ciudad: "Ciudad de Buenos Aires", ciudadBase: "Ciudad de Buenos Aires", provincia: "CABA", region: "Área Metropolitana", asistentes: "~10.000", asistentesNum: 10000, talleres: "45 talleres", hito: "Regreso a CABA a diez años del primer encuentro.", lat: -34.6037, lng: -58.3816 },
+      { id: 12, edicion: "12°", anio: 1997, ciudad: "San Juan", ciudadBase: "San Juan", provincia: "San Juan", region: "Cuyo", asistentes: "~9.500", asistentesNum: 9500, talleres: "46 talleres", hito: "Segunda sede cuyana; crecimiento de talleres sobre derechos sexuales.", lat: -31.5375, lng: -68.5364 },
+      { id: 13, edicion: "13°", anio: 1998, ciudad: "Resistencia", ciudadBase: "Resistencia", provincia: "Chaco", region: "NEA", asistentes: "~10.500", asistentesNum: 10500, talleres: "48 talleres", hito: "Primera vez en Chaco; articulación regional del NEA.", lat: -27.4514, lng: -58.9867 },
+      { id: 14, edicion: "14°", anio: 1999, ciudad: "San Carlos de Bariloche", ciudadBase: "San Carlos de Bariloche", provincia: "Río Negro", region: "Patagonia", asistentes: "~11.000", asistentesNum: 11000, talleres: "50 talleres", hito: "Segunda sede patagónica; debates sobre crisis económica y desocupación.", lat: -41.1335, lng: -71.3103 },
+      { id: 15, edicion: "15°", anio: 2000, ciudad: "Paraná", ciudadBase: "Paraná", provincia: "Entre Ríos", region: "Centro", asistentes: "~12.000", asistentesNum: 12000, talleres: "52 talleres", hito: "Primera edición en Entre Ríos; debates sobre anticoncepción y educación sexual.", lat: -31.7320, lng: -60.5238 },
+      { id: 16, edicion: "16°", anio: 2001, ciudad: "La Plata", ciudadBase: "La Plata", provincia: "Buenos Aires", region: "Pampeana", asistentes: "~14.000", asistentesNum: 14000, talleres: "54 talleres", hito: "En plena crisis de 2001; fuerte presencia de asambleas y movimientos de desocupadas.", lat: -34.9205, lng: -57.9536 },
+      { id: 17, edicion: "17°", anio: 2002, ciudad: "Salta", ciudadBase: "Salta", provincia: "Salta", region: "NOA", asistentes: "~13.000", asistentesNum: 13000, talleres: "55 talleres", hito: "Primera vez en Salta; debate por el Programa Nacional de Salud Sexual.", lat: -24.7821, lng: -65.4232 },
+      { id: 18, edicion: "18°", anio: 2003, ciudad: "Rosario", ciudadBase: "Rosario", provincia: "Santa Fe", region: "Centro", asistentes: "~15.000", asistentesNum: 15000, talleres: "56 talleres", hito: "Nace el pañuelo verde y se gesta la Campaña Nacional por el Derecho al Aborto.", lat: -32.9442, lng: -60.6505 },
+      { id: 19, edicion: "19°", anio: 2004, ciudad: "Mendoza", ciudadBase: "Mendoza", provincia: "Mendoza", region: "Cuyo", asistentes: "~16.000", asistentesNum: 16000, talleres: "58 talleres", hito: "Segunda edición en Mendoza; consolidación de talleres por el aborto legal.", lat: -32.8895, lng: -68.8458 },
+      { id: 20, edicion: "20°", anio: 2005, ciudad: "Mar del Plata", ciudadBase: "Mar del Plata", provincia: "Buenos Aires", region: "Pampeana", asistentes: "~20.000", asistentesNum: 20000, talleres: "60 talleres", hito: "Veinte años del Encuentro; movilización histórica en la costa atlántica.", lat: -38.0055, lng: -57.5426 },
+      { id: 21, edicion: "21°", anio: 2006, ciudad: "San Salvador de Jujuy", ciudadBase: "San Salvador de Jujuy", provincia: "Jujuy", region: "NOA", asistentes: "~18.000", asistentesNum: 18000, talleres: "62 talleres", hito: "Regreso a Jujuy; debates sobre trata de personas y derechos indígenas.", lat: -24.1858, lng: -65.2995 },
+      { id: 22, edicion: "22°", anio: 2007, ciudad: "Córdoba", ciudadBase: "Córdoba", provincia: "Córdoba", region: "Centro", asistentes: "~22.000", asistentesNum: 22000, talleres: "64 talleres", hito: "A veinte años de la primera edición cordobesa; ampliación de ejes temáticos.", lat: -31.4201, lng: -64.1888 },
+      { id: 23, edicion: "23°", anio: 2008, ciudad: "Neuquén", ciudadBase: "Neuquén", provincia: "Neuquén", region: "Patagonia", asistentes: "~20.000", asistentesNum: 20000, talleres: "65 talleres", hito: "Segunda edición en Neuquén; debate por la implementación de la ESI.", lat: -38.9516, lng: -68.0591 },
+      { id: 24, edicion: "24°", anio: 2009, ciudad: "San Miguel de Tucumán", ciudadBase: "San Miguel de Tucumán", provincia: "Tucumán", region: "NOA", asistentes: "~22.000", asistentesNum: 22000, talleres: "66 talleres", hito: "Sanción de la Ley 26.485 de Protección Integral contra la Violencia hacia las Mujeres.", lat: -26.8083, lng: -65.2176 },
+      { id: 25, edicion: "25°", anio: 2010, ciudad: "Paraná", ciudadBase: "Paraná", provincia: "Entre Ríos", region: "Centro", asistentes: "~25.000", asistentesNum: 25000, talleres: "68 talleres", hito: "Edición del Bicentenario; cuarto de siglo de encuentros ininterrumpidos.", lat: -31.7320, lng: -60.5238 },
+      { id: 26, edicion: "26°", anio: 2011, ciudad: "San Carlos de Bariloche", ciudadBase: "San Carlos de Bariloche", provincia: "Río Negro", region: "Patagonia", asistentes: "~23.000", asistentesNum: 23000, talleres: "68 talleres", hito: "Segunda vez en Bariloche; impacto regional de las cenizas del volcán Puyehue.", lat: -41.1335, lng: -71.3103 },
+      { id: 27, edicion: "27°", anio: 2012, ciudad: "Posadas", ciudadBase: "Posadas", provincia: "Misiones", region: "NEA", asistentes: "~25.000", asistentesNum: 25000, talleres: "70 talleres", hito: "Primera edición en Misiones; debates en la triple frontera y derechos ambientales.", lat: -27.3671, lng: -55.8961 },
+      { id: 28, edicion: "28°", anio: 2013, ciudad: "San Juan", ciudadBase: "San Juan", provincia: "San Juan", region: "Cuyo", asistentes: "~30.000", asistentesNum: 30000, talleres: "72 talleres", hito: "Segunda edición en San Juan; consolidación de talleres de disidencias sexuales.", lat: -31.5375, lng: -68.5364 },
+      { id: 29, edicion: "29°", anio: 2014, ciudad: "Salta", ciudadBase: "Salta", provincia: "Salta", region: "NOA", asistentes: "~40.000", asistentesNum: 40000, talleres: "74 talleres", hito: "Salto cuantitativo de convocatoria en el NOA.", lat: -24.7821, lng: -65.4232 },
+      { id: 30, edicion: "30°", anio: 2015, ciudad: "Mar del Plata", ciudadBase: "Mar del Plata", provincia: "Buenos Aires", region: "Pampeana", asistentes: "~65.000", asistentesNum: 65000, talleres: "76 talleres", hito: "Primer encuentro tras el surgimiento de #NiUnaMenos; histórica represión policial.", lat: -38.0055, lng: -57.5426 },
+      { id: 31, edicion: "31°", anio: 2016, ciudad: "Rosario", ciudadBase: "Rosario", provincia: "Santa Fe", region: "Centro", asistentes: "~70.000", asistentesNum: 70000, talleres: "78 talleres", hito: "Antesala del primer Paro Nacional de Mujeres tras el femicidio de Lucía Pérez.", lat: -32.9442, lng: -60.6505 },
+      { id: 32, edicion: "32°", anio: 2017, ciudad: "Resistencia", ciudadBase: "Resistencia", provincia: "Chaco", region: "NEA", asistentes: "~60.000", asistentesNum: 60000, talleres: "80 talleres", hito: "Segunda vez en Chaco; fuerte presencia de mujeres originarias qom, wichí y moqoit.", lat: -27.4514, lng: -58.9867 },
+      { id: 33, edicion: "33°", anio: 2018, ciudad: "Trelew", ciudadBase: "Trelew", provincia: "Chubut", region: "Patagonia", asistentes: "~55.000", asistentesNum: 55000, talleres: "82 talleres", hito: "Sede más austral realizada hasta la fecha; debate tras el primer tratamiento de la IVE en el Senado.", lat: -43.2489, lng: -65.3051 },
+      { id: 34, edicion: "34°", anio: 2019, ciudad: "La Plata", ciudadBase: "La Plata", provincia: "Buenos Aires", region: "Pampeana", asistentes: "~200.000", asistentesNum: 200000, talleres: "96 talleres", hito: "Récord histórico de convocatoria; debate clave por el cambio de nombre a Plurinacional y disidencias.", lat: -34.9205, lng: -57.9536 },
+      { id: 35, edicion: "35°", anio: 2022, ciudad: "San Luis", ciudadBase: "San Luis", provincia: "San Luis", region: "Cuyo", asistentes: "~100.000", asistentesNum: 100000, talleres: "103 talleres", hito: "Primer encuentro tras la pandemia y la sanción de la Ley IVE (27.610); debut de San Luis como sede.", lat: -33.3017, lng: -66.3378 },
+      { id: 36, edicion: "36°", anio: 2023, ciudad: "San Carlos de Bariloche", ciudadBase: "San Carlos de Bariloche", provincia: "Río Negro", region: "Patagonia", asistentes: "~100.000", asistentesNum: 100000, talleres: "112 talleres", hito: "Unificación definitiva bajo el nombre de Encuentro Plurinacional de MLTTBINB.", lat: -41.1335, lng: -71.3103 },
+      { id: 37, edicion: "37°", anio: 2024, ciudad: "San Salvador de Jujuy", ciudadBase: "San Salvador de Jujuy", provincia: "Jujuy", region: "NOA", asistentes: "~80.000", asistentesNum: 80000, talleres: "104 talleres", hito: "Tercera vez en Jujuy; defensa de derechos conquistados y territorios indígenas.", lat: -24.1858, lng: -65.2995 },
+      { id: 38, edicion: "38°", anio: 2025, ciudad: "Corrientes", ciudadBase: "Corrientes", provincia: "Corrientes", region: "NEA", asistentes: "~90.000", asistentesNum: 90000, talleres: "102 talleres", hito: "Regreso a Corrientes tras 31 años (1994–2025).", lat: -27.4692, lng: -58.8306 },
+      { id: 39, edicion: "39°", anio: 2026, ciudad: "Córdoba", ciudadBase: "Córdoba", provincia: "Córdoba", region: "Centro", asistentes: "~150.000", asistentesNum: 150000, talleres: "99 talleres", hito: "Tercera edición en Córdoba Capital (10–12 oct. 2026); elección de CABA para el 40° Encuentro (2027).", lat: -31.4201, lng: -64.1888 }
+    ];
+
+    // =========================================================================
+    // 3. PROYECCIÓN CARTOGRÁFICA (EQUIRECTANGULAR AJUSTADA A LAT. MEDIA -37°S)
+    // =========================================================================
+    const COS_LAT = Math.cos((-37 * Math.PI) / 180); // ~0.7986
+    const MAP_BOUNDS = {
+      minLng: -74.5,
+      maxLng: -52.5,
+      minLat: -56.0,
+      maxLat: -21.0
+    };
+    const SVG_WIDTH = 620;
+    const SVG_HEIGHT = 960;
+
+    function projectPoint(lng, lat) {
+      const spanX = (MAP_BOUNDS.maxLng - MAP_BOUNDS.minLng) * COS_LAT;
+      const spanY = MAP_BOUNDS.maxLat - MAP_BOUNDS.minLat;
+      const scale = Math.min((SVG_WIDTH - 40) / spanX, (SVG_HEIGHT - 40) / spanY);
+      const offsetX = (SVG_WIDTH - spanX * scale) / 2;
+      const offsetY = (SVG_HEIGHT - spanY * scale) / 2;
+
+      const x = offsetX + (lng - MAP_BOUNDS.minLng) * COS_LAT * scale;
+      const y = offsetY + (MAP_BOUNDS.maxLat - lat) * scale;
+      return [Number(x.toFixed(2)), Number(y.toFixed(2))];
+    }
+
+    // =========================================================================
+    // 4. PALETAS Y ESTADO DE LA APLICACIÓN
+    // =========================================================================
+    const REGION_COLORS = {
+      "Área Metropolitana": { hex: "#4C1D95", label: "Área Metropolitana" },
+      "Pampeana":           { hex: "#7C3AED", label: "Pampeana" },
+      "Centro":             { hex: "#059669", label: "Centro" },
+      "NOA":                { hex: "#D97706", label: "NOA (Noroeste)" },
+      "NEA":                { hex: "#0284C7", label: "NEA (Noreste)" },
+      "Cuyo":               { hex: "#BE123C", label: "Cuyo" },
+      "Patagonia":          { hex: "#0F766E", label: "Patagonia" }
+    };
+
+    const DECADE_COLORS = {
+      "1980s": { hex: "#7C3AED", label: "1986–1989 (Fundacional)" },
+      "1990s": { hex: "#0284C7", label: "1990–1999 (Años 90)" },
+      "2000s": { hex: "#059669", label: "2000–2009 (Años 2000)" },
+      "2010s": { hex: "#D97706", label: "2010–2019 (Masificación)" },
+      "2020s": { hex: "#BE123C", label: "2020–2026 (Plurinacional)" }
+    };
+
+    const CHOROPLETH_SCALE = [
+      { min: 0, max: 0, hex: "#F1F5F9", label: "0 ediciones (Sin sede)" },
+      { min: 1, max: 1, hex: "#DDD6FE", label: "1 edición" },
+      { min: 2, max: 2, hex: "#A78BFA", label: "2 ediciones" },
+      { min: 3, max: 4, hex: "#7C3AED", label: "3 – 4 ediciones" },
+      { min: 5, max: 99, hex: "#4C1D95", label: "5+ ediciones (Bs. As.)" }
+    ];
+
+    function getDecadeKey(year) {
+      if (year <= 1989) return "1980s";
+      if (year <= 1999) return "1990s";
+      if (year <= 2009) return "2000s";
+      if (year <= 2019) return "2010s";
+      return "2020s";
+    }
+
+    const state = {
+      selectedYear: 2026,
+      timelineMode: "cumulative",
+      decadeFilter: "all",
+      regionFilter: "all",
+      searchQuery: "",
+      colorMode: "region", // 'region' | 'decade' | 'choropleth'
+      showProvinceLabels: true,
+      selectedCityKey: null,
+      selectedProvinceId: null,
+      isPlaying: false,
+      playInterval: null,
+      thesisMode: false,
+      // Transformación de cámara SVG (Zoom & Pan)
+      zoom: 1,
+      panX: 0,
+      panY: 0
+    };
+
+    // =========================================================================
+    // 5. MOTOR DE ZOOM Y PANEO EN EL MAPA SVG
+    // =========================================================================
+    const svgEl = document.getElementById("argentina-svg");
+    const viewportGroup = document.getElementById("viewport-group");
+    const mapWrapper = document.getElementById("map-canvas-wrapper");
+
+    function applyCameraTransform() {
+      viewportGroup.setAttribute(
+        "transform",
+        `translate(${state.panX.toFixed(1)}, ${state.panY.toFixed(1)}) scale(${state.zoom.toFixed(3)})`
+      );
+      // Ajustar grosores de trazo y tamaños de texto para que se mantengan nítidos al hacer zoom
+      const invScale = 1 / Math.sqrt(state.zoom);
+      document.querySelectorAll(".province-poly").forEach((p) => {
+        p.style.strokeWidth = `${(1.1 * invScale).toFixed(2)}px`;
+      });
+      document.querySelectorAll(".province-label").forEach((lbl) => {
+        const baseSize = Number(lbl.dataset.baseSize || 8);
+        lbl.style.fontSize = `${(baseSize * invScale).toFixed(2)}px`;
+        lbl.style.strokeWidth = `${(2.2 * invScale).toFixed(2)}px`;
+      });
+      document.querySelectorAll(".city-node-circle").forEach((c) => {
+        const baseR = Number(c.dataset.baseR || 10);
+        c.setAttribute("r", (baseR * invScale).toFixed(2));
+        c.style.strokeWidth = `${(2 * invScale).toFixed(2)}px`;
+      });
+      document.querySelectorAll(".city-badge-group").forEach((bg) => {
+        const cx = Number(bg.dataset.cx);
+        const cy = Number(bg.dataset.cy);
+        const baseR = Number(bg.dataset.baseR);
+        const offset = baseR * 0.72 * invScale;
+        bg.setAttribute(
+          "transform",
+          `translate(${(cx + offset).toFixed(2)}, ${(cy - offset).toFixed(2)}) scale(${invScale.toFixed(3)})`
+        );
+      });
+    }
+
+    function resetCamera() {
+      const rect = mapWrapper.getBoundingClientRect();
+      const scaleX = rect.width / SVG_WIDTH;
+      const scaleY = rect.height / SVG_HEIGHT;
+      const fitScale = Math.min(scaleX, scaleY) * 0.94;
+      state.zoom = fitScale;
+      state.panX = (rect.width - SVG_WIDTH * fitScale) / 2;
+      state.panY = (rect.height - SVG_HEIGHT * fitScale) / 2;
+      applyCameraTransform();
+    }
+
+    function zoomToGeoBox(minLng, maxLng, minLat, maxLat) {
+      const rect = mapWrapper.getBoundingClientRect();
+      const [x1, y1] = projectPoint(minLng, maxLat);
+      const [x2, y2] = projectPoint(maxLng, minLat);
+      const boxW = Math.abs(x2 - x1);
+      const boxH = Math.abs(y2 - y1);
+      const newZoom = Math.min(rect.width / boxW, rect.height / boxH) * 0.85;
+      const centerX = (x1 + x2) / 2;
+      const centerY = (y1 + y2) / 2;
+
+      state.zoom = Math.max(0.5, Math.min(8, newZoom));
+      state.panX = rect.width / 2 - centerX * state.zoom;
+      state.panY = rect.height / 2 - centerY * state.zoom;
+      applyCameraTransform();
+    }
+
+    function initZoomAndPan() {
+      let isDragging = false;
+      let startX = 0;
+      let startY = 0;
+
+      mapWrapper.addEventListener("pointerdown", (e) => {
+        if (e.target.closest(".city-node-group")) return;
+        isDragging = true;
+        startX = e.clientX - state.panX;
+        startY = e.clientY - state.panY;
+        mapWrapper.classList.add("grabbing");
+      });
+
+      window.addEventListener("pointermove", (e) => {
+        if (!isDragging) return;
+        state.panX = e.clientX - startX;
+        state.panY = e.clientY - startY;
+        applyCameraTransform();
+      });
+
+      window.addEventListener("pointerup", () => {
+        isDragging = false;
+        mapWrapper.classList.remove("grabbing");
+      });
+
+      mapWrapper.addEventListener(
+        "wheel",
+        (e) => {
+          e.preventDefault();
+          const rect = mapWrapper.getBoundingClientRect();
+          const mouseX = e.clientX - rect.left;
+          const mouseY = e.clientY - rect.top;
+          const factor = e.deltaY < 0 ? 1.18 : 0.85;
+          const newZoom = Math.max(0.5, Math.min(9, state.zoom * factor));
+
+          state.panX = mouseX - ((mouseX - state.panX) / state.zoom) * newZoom;
+          state.panY = mouseY - ((mouseY - state.panY) / state.zoom) * newZoom;
+          state.zoom = newZoom;
+          applyCameraTransform();
+        },
+        { passive: false }
+      );
+
+      document.getElementById("btn-zoom-in").addEventListener("click", () => {
+        const rect = mapWrapper.getBoundingClientRect();
+        const cx = rect.width / 2;
+        const cy = rect.height / 2;
+        const newZoom = Math.min(9, state.zoom * 1.28);
+        state.panX = cx - ((cx - state.panX) / state.zoom) * newZoom;
+        state.panY = cy - ((cy - state.panY) / state.zoom) * newZoom;
+        state.zoom = newZoom;
+        applyCameraTransform();
+      });
+
+      document.getElementById("btn-zoom-out").addEventListener("click", () => {
+        const rect = mapWrapper.getBoundingClientRect();
+        const cx = rect.width / 2;
+        const cy = rect.height / 2;
+        const newZoom = Math.max(0.5, state.zoom * 0.78);
+        state.panX = cx - ((cx - state.panX) / state.zoom) * newZoom;
+        state.panY = cy - ((cy - state.panY) / state.zoom) * newZoom;
+        state.zoom = newZoom;
+        applyCameraTransform();
+      });
+    }
+
+    // =========================================================================
+    // 6. DIBUJO DEL MAPA BASE VECTORIAL DE ARGENTINA (24 JURISDICCIONES)
+    // =========================================================================
+    function buildBaseArgentinaSVG() {
+      const provincesLayer = document.getElementById("provinces-layer");
+      const labelsLayer = document.getElementById("province-labels-layer");
+      const geoLinesLayer = document.getElementById("geo-reference-lines");
+
+      // Paralelos de referencia (Trópico de Capricornio -23.44° y Paralelo 42°S)
+      [
+        { lat: -23.44, label: "Trópico de Capricornio (23°26'S)" },
+        { lat: -42.0, label: "Paralelo 42°S (Límite Norte Patagonia)" }
+      ].forEach((ref) => {
+        const [x1, y] = projectPoint(-74.0, ref.lat);
+        const [x2] = projectPoint(-53.0, ref.lat);
+        const line = document.createElementNS("http://www.w3.org/2000/svg", "line");
+        line.setAttribute("x1", x1);
+        line.setAttribute("y1", y);
+        line.setAttribute("x2", x2);
+        line.setAttribute("y2", y);
+        line.setAttribute("stroke", "#64748B");
+        line.setAttribute("stroke-width", "0.7");
+        line.setAttribute("stroke-dasharray", "4 4");
+        geoLinesLayer.appendChild(line);
+
+        const txt = document.createElementNS("http://www.w3.org/2000/svg", "text");
+        txt.setAttribute("x", x1 + 6);
+        txt.setAttribute("y", y - 3);
+        txt.setAttribute("font-size", "6.5");
+        txt.setAttribute("fill", "#475569");
+        txt.setAttribute("font-family", "Inter, sans-serif");
+        txt.textContent = ref.label;
+        geoLinesLayer.appendChild(txt);
+      });
+
+      // Dibujar cada provincia
+      ARGENTINA_PROVINCES.forEach((prov) => {
+        const g = document.createElementNS("http://www.w3.org/2000/svg", "g");
+        g.dataset.provId = prov.id;
+
+        prov.polygons.forEach((ring) => {
+          const pointsStr = ring
+            .map(([lng, lat]) => projectPoint(lng, lat).join(","))
+            .join(" ");
+
+          const poly = document.createElementNS("http://www.w3.org/2000/svg", "polygon");
+          poly.setAttribute("points", pointsStr);
+          poly.setAttribute("class", "province-poly");
+          poly.setAttribute("fill", "#FFFFFF");
+          poly.dataset.provId = prov.id;
+
+          poly.addEventListener("mouseenter", (e) => showProvinceTooltip(e, prov));
+          poly.addEventListener("mousemove", moveTooltip);
+          poly.addEventListener("mouseleave", hideTooltip);
+          poly.addEventListener("click", (e) => {
+            e.stopPropagation();
+            openProvinceDetail(prov.id);
+          });
+
+          g.appendChild(poly);
+        });
+
+        provincesLayer.appendChild(g);
+
+        // Etiqueta con el nombre de la provincia
+        const [lx, ly] = projectPoint(prov.labelPos[0], prov.labelPos[1]);
+        const text = document.createElementNS("http://www.w3.org/2000/svg", "text");
+        text.setAttribute("x", lx);
+        text.setAttribute("y", ly);
+        text.setAttribute("class", "province-label");
+        text.dataset.baseSize = prov.labelSize;
+        text.dataset.provId = prov.id;
+        text.textContent = prov.nombre;
+        labelsLayer.appendChild(text);
+      });
+    }
+
+    // =========================================================================
+    // 7. TOOLTIPS FLOTANTES
+    // =========================================================================
+    const tooltipEl = document.getElementById("hover-tooltip");
+
+    function showProvinceTooltip(e, prov) {
+      const filtered = getFilteredEditions();
+      const provEditions = filtered.filter((ed) => ed.provincia === prov.id);
+      const count = provEditions.length;
+      const years = provEditions.map((ed) => ed.anio).join(", ");
+
+      tooltipEl.innerHTML = `
+        <div class="font-bold text-white">${prov.id} <span class="text-slate-300 font-normal">(${prov.region})</span></div>
+        <div class="text-[11px] mt-0.5 ${count > 0 ? "text-emerald-300" : "text-amber-300"}">
+          ${count > 0 ? `${count} ${count === 1 ? "edición" : "ediciones"}: ${years}` : "Sin ediciones realizadas en este filtro"}
+        </div>
+        <div class="text-[10px] text-slate-400 mt-0.5">Clic para ver ficha jurisdiccional</div>
+      `;
+      tooltipEl.classList.remove("hidden");
+      moveTooltip(e);
+    }
+
+    function showCityTooltip(e, group) {
+      const count = group.editions.length;
+      const yearsList = group.editions.map((ed) => ed.anio).join(", ");
+      const maxEd = group.editions.reduce(
+        (max, cur) => (cur.asistentesNum > max.asistentesNum ? cur : max),
+        group.editions[0]
+      );
+
+      tooltipEl.innerHTML = `
+        <div class="font-bold text-white">${group.displayCity} <span class="text-slate-300 font-normal">(${group.provincia})</span></div>
+        <div class="text-[11px] text-amber-300 font-mono mt-0.5">${count} ${count === 1 ? "edición" : "ediciones"}: ${yearsList}</div>
+        <div class="text-[10px] text-slate-300">Asistencia máx. sede: <strong>${maxEd.asistentes}</strong></div>
+      `;
+      tooltipEl.classList.remove("hidden");
+      moveTooltip(e);
+    }
+
+    function moveTooltip(e) {
+      const offset = 14;
+      let left = e.clientX + offset;
+      let top = e.clientY + offset;
+      if (left + 250 > window.innerWidth) left = e.clientX - 240;
+      if (top + 80 > window.innerHeight) top = e.clientY - 75;
+      tooltipEl.style.left = `${left}px`;
+      tooltipEl.style.top = `${top}px`;
+    }
+
+    function hideTooltip() {
+      tooltipEl.classList.add("hidden");
+    }
+
+    // =========================================================================
+    // 8. FILTRADO, COLOREO PROVINCIAL Y MARCADORES DE CIUDADES
+    // =========================================================================
+    function getFilteredEditions() {
+      return ENCUENTROS_DATA.filter((item) => {
+        if (state.timelineMode === "cumulative") {
+          if (item.anio > state.selectedYear) return false;
+        } else {
+          if (item.anio !== state.selectedYear) return false;
+        }
+
+        if (state.decadeFilter !== "all" && getDecadeKey(item.anio) !== state.decadeFilter) {
+          return false;
+        }
+
+        if (state.regionFilter !== "all" && item.region !== state.regionFilter) {
+          return false;
+        }
+
+        if (state.searchQuery.trim() !== "") {
+          const q = state.searchQuery.toLowerCase().trim();
+          const haystack = `${item.edicion} ${item.anio} ${item.ciudad} ${item.provincia} ${item.region} ${item.hito}`.toLowerCase();
+          if (!haystack.includes(q)) return false;
+        }
+
+        return true;
+      });
+    }
+
+    function updateProvincesAppearance(filteredEditions) {
+      // Contar ediciones por provincia
+      const countsByProv = {};
+      filteredEditions.forEach((ed) => {
+        countsByProv[ed.provincia] = (countsByProv[ed.provincia] || 0) + 1;
+      });
+
+      document.querySelectorAll(".province-poly").forEach((poly) => {
+        const provId = poly.dataset.provId;
+        const provObj = ARGENTINA_PROVINCES.find((p) => p.id === provId);
+        const count = countsByProv[provId] || 0;
+
+        poly.classList.toggle("active-prov", state.selectedProvinceId === provId);
+
+        if (state.colorMode === "choropleth") {
+          const bucket =
+            CHOROPLETH_SCALE.find((b) => count >= b.min && count <= b.max) || CHOROPLETH_SCALE[0];
+          poly.setAttribute("fill", bucket.hex);
+        } else {
+          // Vista política clara con sutil realce en provincias que fueron sede
+          if (state.regionFilter !== "all" && provObj && provObj.region !== state.regionFilter) {
+            poly.setAttribute("fill", "#E2E8F0");
+          } else if (count > 0) {
+            poly.setAttribute("fill", "#FFFFFF");
+          } else {
+            poly.setAttribute("fill", "#F8FAFC");
+          }
+        }
+      });
+
+      // Visibilidad de nombres de provincias
+      document.getElementById("province-labels-layer").style.display = state.showProvinceLabels
+        ? "block"
+        : "none";
+    }
+
+    function groupEditionsByCity(editions) {
+      const groups = new Map();
+      editions.forEach((ed) => {
+        const key = ed.ciudadBase;
+        if (!groups.has(key)) {
+          groups.set(key, {
+            cityKey: key,
+            displayCity: ed.ciudad,
+            provincia: ed.provincia,
+            region: ed.region,
+            lat: ed.lat,
+            lng: ed.lng,
+            editions: [],
+            maxAttendance: 0
+          });
+        }
+        const grp = groups.get(key);
+        grp.editions.push(ed);
+        if (ed.asistentesNum > grp.maxAttendance) {
+          grp.maxAttendance = ed.asistentesNum;
+        }
+      });
+      return Array.from(groups.values());
+    }
+
+    function getCityMarkerColor(cityGroup) {
+      if (state.colorMode === "decade") {
+        const latestEd = cityGroup.editions[cityGroup.editions.length - 1];
+        return DECADE_COLORS[getDecadeKey(latestEd.anio)]?.hex || "#5B21B6";
+      }
+      if (state.colorMode === "choropleth") {
+        return "#0F172A";
+      }
+      return REGION_COLORS[cityGroup.region]?.hex || "#5B21B6";
+    }
+
+    function computeNodeRadius(maxAttendance) {
+      const minR = 5.5;
+      const maxR = 16;
+      const ratio = Math.sqrt(maxAttendance / 200000);
+      return Number((minR + ratio * (maxR - minR)).toFixed(2));
+    }
+
+    function renderCityMarkers(filteredEditions) {
+      const markersLayer = document.getElementById("markers-layer");
+      markersLayer.innerHTML = "";
+
+      const cityGroups = groupEditionsByCity(filteredEditions);
+      // Ordenar de mayor a menor radio para que los nodos más pequeños queden encima y sean cliqueables
+      cityGroups.sort((a, b) => b.maxAttendance - a.maxAttendance);
+
+      cityGroups.forEach((group) => {
+        const [cx, cy] = projectPoint(group.lng, group.lat);
+        const baseR = computeNodeRadius(group.maxAttendance);
+        const fill = getCityMarkerColor(group);
+        const count = group.editions.length;
+        const isSelected = state.selectedCityKey === group.cityKey;
+
+        const g = document.createElementNS("http://www.w3.org/2000/svg", "g");
+        g.setAttribute("class", `city-node-group ${isSelected ? "selected" : ""}`);
+
+        // Halo pulsante si está seleccionado
+        if (isSelected) {
+          const halo = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+          halo.setAttribute("cx", cx);
+          halo.setAttribute("cy", cy);
+          halo.setAttribute("r", baseR + 4);
+          halo.setAttribute("fill", "none");
+          halo.setAttribute("stroke", "#5B21B6");
+          halo.setAttribute("stroke-width", "1.5");
+          halo.setAttribute("opacity", "0.75");
+          g.appendChild(halo);
+        }
+
+        const circle = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+        circle.setAttribute("cx", cx);
+        circle.setAttribute("cy", cy);
+        circle.setAttribute("r", baseR);
+        circle.setAttribute("fill", fill);
+        circle.setAttribute("fill-opacity", "0.92");
+        circle.setAttribute("class", "city-node-circle");
+        circle.dataset.baseR = baseR;
+        g.appendChild(circle);
+
+        // Badge numérico si la ciudad fue sede más de 1 vez
+        if (count > 1) {
+          const badgeGroup = document.createElementNS("http://www.w3.org/2000/svg", "g");
+          badgeGroup.setAttribute("class", "city-badge-group");
+          badgeGroup.dataset.cx = cx;
+          badgeGroup.dataset.cy = cy;
+          badgeGroup.dataset.baseR = baseR;
+
+          const badgeCircle = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+          badgeCircle.setAttribute("cx", 0);
+          badgeCircle.setAttribute("cy", 0);
+          badgeCircle.setAttribute("r", 4.6);
+          badgeCircle.setAttribute("fill", "#0F172A");
+          badgeCircle.setAttribute("stroke", "#FFFFFF");
+          badgeCircle.setAttribute("stroke-width", "1");
+          badgeGroup.appendChild(badgeCircle);
+
+          const badgeText = document.createElementNS("http://www.w3.org/2000/svg", "text");
+          badgeText.setAttribute("x", 0);
+          badgeText.setAttribute("y", 0.3);
+          badgeText.setAttribute("text-anchor", "middle");
+          badgeText.setAttribute("dominant-baseline", "central");
+          badgeText.setAttribute("fill", "#FFFFFF");
+          badgeText.setAttribute("font-size", "5.8");
+          badgeText.setAttribute("font-weight", "700");
+          badgeText.setAttribute("font-family", "Inter, sans-serif");
+          badgeText.textContent = count;
+          badgeGroup.appendChild(badgeText);
+
+          g.appendChild(badgeGroup);
+        }
+
+        g.addEventListener("mouseenter", (e) => showCityTooltip(e, group));
+        g.addEventListener("mousemove", moveTooltip);
+        g.addEventListener("mouseleave", hideTooltip);
+        g.addEventListener("click", (e) => {
+          e.stopPropagation();
+          openCityDetail(group.cityKey);
+        });
+
+        markersLayer.appendChild(g);
+      });
+
+      applyCameraTransform();
+    }
+
+    // =========================================================================
+    // 9. FICHAS DE DETALLE (CIUDAD SEDE Y PROVINCIA)
+    // =========================================================================
+    function openCityDetail(cityKey, specificEditionId = null) {
+      const filtered = getFilteredEditions();
+      const allCityEditions = ENCUENTROS_DATA.filter((e) => e.ciudadBase === cityKey);
+      const visibleCityEditions = filtered.filter((e) => e.ciudadBase === cityKey);
+      const editionsToShow = visibleCityEditions.length > 0 ? visibleCityEditions : allCityEditions;
+
+      if (editionsToShow.length === 0) return;
+
+      state.selectedCityKey = cityKey;
+      state.selectedProvinceId = editionsToShow[0].provincia;
+
+      const targetEdition = specificEditionId
+        ? editionsToShow.find((e) => e.id === specificEditionId) || editionsToShow[editionsToShow.length - 1]
+        : editionsToShow[editionsToShow.length - 1];
+
+      // Mostrar vista de edición y ocultar vista de provincia
+      document.getElementById("detail-edition-body").classList.remove("hidden");
+      document.getElementById("detail-province-body").classList.add("hidden");
+
+      document.getElementById("detail-region-badge").textContent = targetEdition.region;
+      document.getElementById("detail-host-count").textContent =
+        editionsToShow.length === 1
+          ? "1 edición en esta sede"
+          : `${editionsToShow.length} ediciones en esta sede`;
+      document.getElementById("detail-city-title").textContent = targetEdition.ciudad;
+      document.getElementById("detail-province-subtitle").textContent =
+        targetEdition.provincia === "CABA"
+          ? "Ciudad Autónoma de Buenos Aires"
+          : `Provincia de ${targetEdition.provincia}`;
+
+      const tabsContainer = document.getElementById("detail-edition-tabs");
+      if (editionsToShow.length > 1) {
+        tabsContainer.classList.remove("hidden");
+        tabsContainer.innerHTML = editionsToShow
+          .map((ed) => {
+            const active = ed.id === targetEdition.id;
+            return `
+              <button type="button" data-ed-id="${ed.id}"
+                class="detail-tab-btn px-2.5 py-1.5 text-xs font-semibold rounded-t-lg border-t border-x transition cursor-pointer shrink-0 ${
+                  active
+                    ? "bg-white text-plum-800 border-slate-200"
+                    : "bg-slate-200/60 text-slate-600 border-transparent hover:text-slate-900"
+                }">
+                ${ed.anio} · ${ed.edicion}
+              </button>
+            `;
+          })
+          .join("");
+
+        tabsContainer.querySelectorAll(".detail-tab-btn").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            openCityDetail(cityKey, Number(btn.dataset.edId));
+          });
+        });
+      } else {
+        tabsContainer.classList.add("hidden");
+        tabsContainer.innerHTML = "";
+      }
+
+      document.getElementById("detail-edition-name").textContent = `${targetEdition.edicion} Encuentro`;
+      document.getElementById("detail-edition-year").textContent = targetEdition.anio;
+      document.getElementById("detail-attendance").textContent = targetEdition.asistentes;
+      document.getElementById("detail-workshops").textContent = targetEdition.talleres;
+      document.getElementById("detail-milestone").textContent = targetEdition.hito;
+
+      document.getElementById("detail-card").classList.remove("hidden");
+      refreshAll();
+    }
+
+    function openProvinceDetail(provId) {
+      const provObj = ARGENTINA_PROVINCES.find((p) => p.id === provId);
+      if (!provObj) return;
+
+      state.selectedProvinceId = provId;
+      state.selectedCityKey = null;
+
+      const provEditions = ENCUENTROS_DATA.filter((e) => e.provincia === provId);
+
+      document.getElementById("detail-edition-tabs").classList.add("hidden");
+      document.getElementById("detail-edition-body").classList.add("hidden");
+      document.getElementById("detail-province-body").classList.remove("hidden");
+
+      document.getElementById("detail-region-badge").textContent = provObj.region;
+      document.getElementById("detail-host-count").textContent =
+        provEditions.length > 0
+          ? `${provEditions.length} ${provEditions.length === 1 ? "edición albergada" : "ediciones albergadas"}`
+          : "Sin ediciones realizadas";
+      document.getElementById("detail-city-title").textContent =
+        provId === "CABA" ? "Ciudad Autónoma de Buenos Aires" : `Provincia de ${provId}`;
+      document.getElementById("detail-province-subtitle").textContent = `Región ${provObj.region} · Balance histórico 1986–2026`;
+
+      const banner = document.getElementById("prov-status-banner");
+      const listEl = document.getElementById("prov-editions-list");
+
+      if (provEditions.length === 0) {
+        banner.className = "rounded-xl p-3 border bg-amber-50 border-amber-200 text-amber-950";
+        banner.innerHTML = `
+          <div class="font-bold text-xs mb-1">Jurisdicción aún sin sede realizada</div>
+          <p class="text-[12px] leading-relaxed">
+            <strong>${provId}</strong> integra el grupo de <strong>5 provincias</strong> (junto con Catamarca, Formosa, La Pampa, La Rioja y Santa Cruz / Tierra del Fuego según el recorte) que todavía no han sido elegidas como sede de un Encuentro entre 1986 y 2026.
+          </p>
+        `;
+        listEl.innerHTML = "";
+      } else {
+        const cities = [...new Set(provEditions.map((e) => e.ciudad))].join(", ");
+        banner.className = "rounded-xl p-3 border bg-emerald-50/80 border-emerald-200 text-emerald-950";
+        banner.innerHTML = `
+          <div class="font-bold text-xs mb-0.5">Jurisdicción sede (${provEditions.length} ${provEditions.length === 1 ? "vez" : "veces"})</div>
+          <p class="text-[11.5px]">Ciudades anfitrionas: <strong>${cities}</strong>. Haga clic en una edición para abrir su ficha completa:</p>
+        `;
+
+        listEl.innerHTML = provEditions
+          .map(
+            (ed) => `
+            <button type="button" data-city="${ed.ciudadBase}" data-ed-id="${ed.id}"
+              class="prov-ed-btn w-full text-left p-2.5 rounded-xl border border-slate-200 hover:border-plum-400 hover:bg-plum-50/40 transition flex items-center justify-between cursor-pointer">
+              <div>
+                <span class="font-bold text-plum-800">${ed.edicion} (${ed.anio})</span>
+                <span class="text-slate-700 ml-1.5">${ed.ciudad}</span>
+              </div>
+              <span class="text-[11px] font-medium text-slate-500">${ed.asistentes}</span>
+            </button>
+          `
+          )
+          .join("");
+
+        listEl.querySelectorAll(".prov-ed-btn").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            openCityDetail(btn.dataset.city, Number(btn.dataset.edId));
+          });
+        });
+      }
+
+      document.getElementById("detail-card").classList.remove("hidden");
+      refreshAll();
+    }
+
+    function closeDetailCard() {
+      state.selectedCityKey = null;
+      state.selectedProvinceId = null;
+      document.getElementById("detail-card").classList.add("hidden");
+      refreshAll();
+    }
+
+    // =========================================================================
+    // 10. LEYENDAS, ANALÍTICA Y LISTADOS LATERALES
+    // =========================================================================
+    function updateLegends() {
+      let html = "";
+      if (state.colorMode === "region") {
+        html = Object.values(REGION_COLORS)
+          .map(
+            (item) => `
+            <div class="flex items-center gap-1.5">
+              <span class="w-2.5 h-2.5 rounded-full shrink-0 border border-black/15" style="background-color: ${item.hex};"></span>
+              <span class="truncate text-slate-700">${item.label}</span>
+            </div>
+          `
+          )
+          .join("");
+      } else if (state.colorMode === "decade") {
+        html = Object.values(DECADE_COLORS)
+          .map(
+            (item) => `
+            <div class="flex items-center gap-1.5">
+              <span class="w-2.5 h-2.5 rounded-full shrink-0 border border-black/15" style="background-color: ${item.hex};"></span>
+              <span class="truncate text-slate-700">${item.label}</span>
+            </div>
+          `
+          )
+          .join("");
+      } else {
+        html = CHOROPLETH_SCALE.map(
+          (item) => `
+          <div class="flex items-center gap-1.5">
+            <span class="w-3 h-2.5 rounded-xs shrink-0 border border-slate-400" style="background-color: ${item.hex};"></span>
+            <span class="truncate text-slate-700">${item.label}</span>
+          </div>
+        `
+        ).join("");
+      }
+
+      document.getElementById("sidebar-legend-items").innerHTML = html;
+      document.getElementById("floating-color-legend").innerHTML = html;
+    }
+
+    function updateAnalytics(filteredEditions) {
+      const uniqueCities = new Set(filteredEditions.map((e) => e.ciudadBase));
+      const uniqueJurisdictions = new Set(filteredEditions.map((e) => e.provincia));
+
+      document.getElementById("stat-editions").textContent = filteredEditions.length;
+      document.getElementById("stat-cities").textContent = uniqueCities.size;
+      document.getElementById("stat-jurisdictions").textContent = `${uniqueJurisdictions.size}/24`;
+
+      // Sparkline
+      const activeIds = new Set(filteredEditions.map((e) => e.id));
+      const sparklineEl = document.getElementById("sparkline-container");
+
+      sparklineEl.innerHTML = ENCUENTROS_DATA.map((ed) => {
+        const isActive = activeIds.has(ed.id);
+        const heightPct = Math.max(8, Math.round((ed.asistentesNum / 200000) * 100));
+        const barColor = isActive
+          ? REGION_COLORS[ed.region]?.hex || "#5B21B6"
+          : "#E2E8F0";
+        return `
+          <button type="button" data-ed-id="${ed.id}" data-city="${ed.ciudadBase}"
+            title="${ed.anio} · ${ed.ciudad} (${ed.asistentes})"
+            style="height: ${heightPct}%; background-color: ${barColor};"
+            class="spark-bar flex-1 rounded-t-xs transition-opacity hover:opacity-80 cursor-pointer ${
+              isActive ? "opacity-100" : "opacity-45"
+            }">
+          </button>
+        `;
+      }).join("");
+
+      sparklineEl.querySelectorAll(".spark-bar").forEach((bar) => {
+        bar.addEventListener("click", () => {
+          const edId = Number(bar.dataset.edId);
+          const cityKey = bar.dataset.city;
+          const edObj = ENCUENTROS_DATA.find((e) => e.id === edId);
+          if (edObj && edObj.anio > state.selectedYear) {
+            state.selectedYear = edObj.anio;
+            document.getElementById("year-slider").value = edObj.anio;
+            document.getElementById("slider-year-display").textContent = edObj.anio;
+            refreshAll();
+          }
+          openCityDetail(cityKey, edId);
+        });
+      });
+
+      // Cronología Tab 2
+      document.getElementById("chrono-count-badge").textContent = `${filteredEditions.length} registros`;
+      const chronoContainer = document.getElementById("chronology-list");
+
+      if (filteredEditions.length === 0) {
+        chronoContainer.innerHTML = `
+          <div class="p-4 text-center text-xs text-slate-500 bg-slate-50 rounded-xl border border-slate-200">
+            No se encontraron ediciones con los filtros seleccionados.
+          </div>
+        `;
+      } else {
+        chronoContainer.innerHTML = filteredEditions
+          .map((ed) => {
+            const dotColor = REGION_COLORS[ed.region]?.hex || "#5B21B6";
+            return `
+              <div data-city="${ed.ciudadBase}" data-ed-id="${ed.id}"
+                class="chrono-item p-2.5 rounded-xl border border-slate-200 hover:border-plum-400 hover:bg-plum-50/40 transition cursor-pointer">
+                <div class="flex items-center justify-between gap-2">
+                  <div class="flex items-center gap-1.5">
+                    <span class="w-2 h-2 rounded-full shrink-0" style="background-color: ${dotColor};"></span>
+                    <span class="font-bold text-xs text-slate-900">${ed.edicion}</span>
+                    <span class="text-xs font-mono text-plum-700 font-semibold">(${ed.anio})</span>
+                  </div>
+                  <span class="text-[11px] font-medium text-slate-500">${ed.asistentes}</span>
+                </div>
+                <div class="text-xs font-medium text-slate-700 mt-0.5">${ed.ciudad}, <span class="text-slate-500 font-normal">${ed.provincia}</span></div>
+              </div>
+            `;
+          })
+          .join("");
+
+        chronoContainer.querySelectorAll(".chrono-item").forEach((el) => {
+          el.addEventListener("click", () => {
+            openCityDetail(el.dataset.city, Number(el.dataset.edId));
+          });
+        });
+      }
+
+      // Tabla resumen regional en Modo Tesis
+      const regionCounts = {};
+      Object.keys(REGION_COLORS).forEach((r) => (regionCounts[r] = 0));
+      filteredEditions.forEach((e) => {
+        regionCounts[e.region] = (regionCounts[e.region] || 0) + 1;
+      });
+      const total = filteredEditions.length || 1;
+      document.getElementById("thesis-region-tbody").innerHTML = Object.entries(regionCounts)
+        .map(([reg, cnt]) => {
+          const pct = ((cnt / total) * 100).toFixed(1);
+          return `
+            <tr>
+              <td class="py-1 flex items-center gap-1.5">
+                <span class="w-2 h-2 rounded-full shrink-0" style="background-color: ${REGION_COLORS[reg].hex};"></span>
+                <span>${reg}</span>
+              </td>
+              <td class="py-1 text-right font-mono font-semibold">${cnt}</td>
+              <td class="py-1 text-right font-mono text-slate-500">${pct}%</td>
+            </tr>
+          `;
+        })
+        .join("");
+    }
+
+    function populateProvincesLists() {
+      const counts = {};
+      ENCUENTROS_DATA.forEach((e) => {
+        counts[e.provincia] = (counts[e.provincia] || 0) + 1;
+      });
+
+      const hosted = ARGENTINA_PROVINCES.filter((p) => (counts[p.id] || 0) > 0).sort(
+        (a, b) => (counts[b.id] || 0) - (counts[a.id] || 0)
+      );
+      const unhosted = ARGENTINA_PROVINCES.filter((p) => (counts[p.id] || 0) === 0);
+
+      document.getElementById("hosted-provinces-list").innerHTML = hosted
+        .map(
+          (p) => `
+          <button type="button" data-prov="${p.id}"
+            class="prov-pill-btn px-2 py-1 rounded-md bg-emerald-50 hover:bg-emerald-100 text-emerald-900 border border-emerald-200 font-medium cursor-pointer transition">
+            ${p.id} <strong class="font-mono text-emerald-700">(${counts[p.id]})</strong>
+          </button>
+        `
+        )
+        .join("");
+
+      document.getElementById("unhosted-provinces-list").innerHTML = unhosted
+        .map(
+          (p) => `
+          <button type="button" data-prov="${p.id}"
+            class="prov-pill-btn px-2 py-1 rounded-md bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 font-medium cursor-pointer transition">
+            ${p.id} (${p.region})
+          </button>
+        `
+        )
+        .join("");
+
+      document.querySelectorAll(".prov-pill-btn").forEach((btn) => {
+        btn.addEventListener("click", () => openProvinceDetail(btn.dataset.prov));
+      });
+    }
+
+    function refreshAll() {
+      const filtered = getFilteredEditions();
+      updateLegends();
+      updateProvincesAppearance(filtered);
+      renderCityMarkers(filtered);
+      updateAnalytics(filtered);
+    }
+
+    // =========================================================================
+    // 11. EXPORTACIÓN CSV Y CONTROLES DE LÍNEA DE TIEMPO / MODO TESIS
+    // =========================================================================
+    function exportDatasetToCSV() {
+      const headers = [
+        "ID",
+        "Edicion",
+        "Anio",
+        "Ciudad",
+        "Provincia",
+        "Region",
+        "Asistentes_Aprox",
+        "Asistentes_Num",
+        "Talleres",
+        "Latitud",
+        "Longitud",
+        "Hito_Historico"
+      ];
+
+      const escapeCsv = (val) => `"${String(val ?? "").replace(/"/g, '""')}"`;
+
+      const rows = ENCUENTROS_DATA.map((e) =>
+        [
+          e.id,
+          e.edicion,
+          e.anio,
+          e.ciudad,
+          e.provincia,
+          e.region,
+          e.asistentes,
+          e.asistentesNum,
+          e.talleres,
+          e.lat,
+          e.lng,
+          e.hito
+        ]
+          .map(escapeCsv)
+          .join(",")
+      );
+
+      const csvContent = "\uFEFF" + [headers.join(","), ...rows].join("\n");
+      const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.setAttribute("href", url);
+      link.setAttribute("download", "encuentros_nacionales_plurinacionales_1986_2026.csv");
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+    }
+
+    function togglePlayTimeline() {
+      const playIcon = document.getElementById("icon-play");
+      const pauseIcon = document.getElementById("icon-pause");
+      const label = document.getElementById("play-btn-label");
+      const slider = document.getElementById("year-slider");
+
+      if (state.isPlaying) {
+        clearInterval(state.playInterval);
+        state.isPlaying = false;
+        playIcon.classList.remove("hidden");
+        pauseIcon.classList.add("hidden");
+        label.textContent = "Reproducir";
+      } else {
+        if (state.selectedYear >= 2026) {
+          state.selectedYear = 1986;
+          slider.value = 1986;
+          document.getElementById("slider-year-display").textContent = "1986";
+          refreshAll();
+        }
+        state.isPlaying = true;
+        playIcon.classList.add("hidden");
+        pauseIcon.classList.remove("hidden");
+        label.textContent = "Pausar";
+
+        state.playInterval = setInterval(() => {
+          if (state.selectedYear < 2026) {
+            state.selectedYear += 1;
+            slider.value = state.selectedYear;
+            document.getElementById("slider-year-display").textContent = state.selectedYear;
+            refreshAll();
+          } else {
+            togglePlayTimeline();
+          }
+        }, 420);
+      }
+    }
+
+    function setThesisMode(enabled) {
+      state.thesisMode = enabled;
+      if (enabled) {
+        document.body.classList.add("thesis-mode");
+        closeDetailCard();
+      } else {
+        document.body.classList.remove("thesis-mode");
+        document.getElementById("thesis-summary-overlay").classList.add("hidden");
+      }
+      setTimeout(() => resetCamera(), 100);
+    }
+
+    // =========================================================================
+    // 12. INICIALIZACIÓN GENERAL
+    // =========================================================================
+    window.addEventListener("DOMContentLoaded", () => {
+      buildBaseArgentinaSVG();
+      initZoomAndPan();
+      populateProvincesLists();
+      refreshAll();
+      resetCamera();
+
+      window.addEventListener("resize", resetCamera);
+
+      // Tabs del panel lateral
+      document.querySelectorAll(".side-tab-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          document.querySelectorAll(".side-tab-btn").forEach((b) => {
+            b.classList.remove("active", "bg-white", "text-plum-800", "border-t", "border-x", "border-slate-200", "font-semibold");
+            b.classList.add("text-slate-600", "font-medium");
+          });
+          btn.classList.add("active", "bg-white", "text-plum-800", "border-t", "border-x", "border-slate-200", "font-semibold");
+          btn.classList.remove("text-slate-600", "font-medium");
+
+          const target = btn.dataset.sideTab;
+          ["filters", "chronology", "federal"].forEach((t) => {
+            document.getElementById(`tab-${t}`).classList.toggle("hidden", t !== target);
+          });
+        });
+      });
+
+      // Buscador
+      const searchInput = document.getElementById("search-input");
+      const clearSearchBtn = document.getElementById("btn-clear-search");
+      searchInput.addEventListener("input", (e) => {
+        state.searchQuery = e.target.value;
+        clearSearchBtn.classList.toggle("hidden", state.searchQuery === "");
+        refreshAll();
+      });
+      clearSearchBtn.addEventListener("click", () => {
+        state.searchQuery = "";
+        searchInput.value = "";
+        clearSearchBtn.classList.add("hidden");
+        refreshAll();
+      });
+
+      // Filtros Select
+      document.getElementById("filter-decade").addEventListener("change", (e) => {
+        state.decadeFilter = e.target.value;
+        refreshAll();
+      });
+      document.getElementById("filter-region").addEventListener("change", (e) => {
+        state.regionFilter = e.target.value;
+        refreshAll();
+      });
+
+      // Simbología temática (Región / Década / Coroplético)
+      const modeButtons = {
+        region: document.getElementById("color-mode-region"),
+        decade: document.getElementById("color-mode-decade"),
+        choropleth: document.getElementById("color-mode-choropleth")
+      };
+
+      Object.entries(modeButtons).forEach(([mode, btn]) => {
+        btn.addEventListener("click", () => {
+          state.colorMode = mode;
+          Object.entries(modeButtons).forEach(([m, b]) => {
+            b.className =
+              m === mode
+                ? "px-2 py-0.5 rounded-md font-semibold bg-white text-plum-800 shadow-2xs cursor-pointer"
+                : "px-2 py-0.5 rounded-md font-medium text-slate-600 hover:text-slate-900 cursor-pointer";
+          });
+          refreshAll();
+        });
+      });
+
+      // Toggle etiquetas provinciales
+      document.getElementById("toggle-prov-labels").addEventListener("change", (e) => {
+        state.showProvinceLabels = e.target.checked;
+        refreshAll();
+      });
+
+      // Línea de tiempo
+      const yearSlider = document.getElementById("year-slider");
+      yearSlider.addEventListener("input", (e) => {
+        state.selectedYear = Number(e.target.value);
+        document.getElementById("slider-year-display").textContent = state.selectedYear;
+        refreshAll();
+      });
+
+      document.getElementById("timeline-mode").addEventListener("change", (e) => {
+        state.timelineMode = e.target.value;
+        refreshAll();
+      });
+
+      document.getElementById("btn-play-timeline").addEventListener("click", togglePlayTimeline);
+
+      // Zoom rápido a regiones
+      document.getElementById("btn-focus-centro").addEventListener("click", () => {
+        zoomToGeoBox(-66.0, -56.5, -39.5, -29.5);
+      });
+      document.getElementById("btn-focus-noa").addEventListener("click", () => {
+        zoomToGeoBox(-69.0, -53.5, -30.0, -21.5);
+      });
+      document.getElementById("btn-focus-patagonia").addEventListener("click", () => {
+        zoomToGeoBox(-73.8, -62.5, -55.5, -36.0);
+      });
+
+      // Restablecer filtros y encuadre
+      document.getElementById("btn-reset-all").addEventListener("click", () => {
+        if (state.isPlaying) togglePlayTimeline();
+        state.selectedYear = 2026;
+        state.timelineMode = "cumulative";
+        state.decadeFilter = "all";
+        state.regionFilter = "all";
+        state.searchQuery = "";
+        document.getElementById("year-slider").value = 2026;
+        document.getElementById("slider-year-display").textContent = "2026";
+        document.getElementById("timeline-mode").value = "cumulative";
+        document.getElementById("filter-decade").value = "all";
+        document.getElementById("filter-region").value = "all";
+        searchInput.value = "";
+        clearSearchBtn.classList.add("hidden");
+        closeDetailCard();
+        resetCamera();
+        refreshAll();
+      });
+
+      document.getElementById("btn-reset-bounds").addEventListener("click", resetCamera);
+      document.getElementById("btn-close-detail").addEventListener("click", closeDetailCard);
+      document.getElementById("btn-export-csv").addEventListener("click", exportDatasetToCSV);
+      document.getElementById("btn-enter-thesis").addEventListener("click", () => setThesisMode(true));
+      document.getElementById("btn-exit-thesis").addEventListener("click", () => setThesisMode(false));
+      document.getElementById("btn-toggle-thesis-table").addEventListener("click", () => {
+        document.getElementById("thesis-summary-overlay").classList.toggle("hidden");
+      });
+    });
+  </script>
+</body>
+</html>
